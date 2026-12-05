@@ -227,7 +227,7 @@ export const VoiceStudioView: React.FC = () => {
               onClick={() => setTab('live')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                 tab === 'live'
-                  ? 'bg-white dark:bg-[#0C0D10] text-neutral-900 dark:text-white shadow-sm'
+                  ? 'bg-white dark:bg-[#0D0E12] text-neutral-900 dark:text-white shadow-sm'
                   : 'text-neutral-600 dark:text-neutral-400'
               }`}
             >
@@ -238,11 +238,11 @@ export const VoiceStudioView: React.FC = () => {
               onClick={() => setTab('batch')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                 tab === 'batch'
-                  ? 'bg-white dark:bg-[#0C0D10] text-neutral-900 dark:text-white shadow-sm'
+                  ? 'bg-white dark:bg-[#0D0E12] text-neutral-900 dark:text-white shadow-sm'
                   : 'text-neutral-600 dark:text-neutral-400'
               }`}
             >
-              Audio Transcription & TTS
+              Audio Transcription &amp; TTS
             </button>
           </div>
         </div>
@@ -255,7 +255,7 @@ export const VoiceStudioView: React.FC = () => {
                   value={voiceName}
                   disabled={connected}
                   onChange={(e) => setVoiceName(e.target.value as typeof voiceName)}
-                  className="px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+                  className="px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
                 >
                   <option value="Zephyr">Voice: Zephyr</option>
                   <option value="Kore">Voice: Kore</option>
@@ -269,7 +269,7 @@ export const VoiceStudioView: React.FC = () => {
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
                   placeholder="Optional language (e.g. Spanish, French)"
-                  className="px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] w-56"
+                  className="px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] w-56"
                 />
               </div>
 
@@ -287,7 +287,7 @@ export const VoiceStudioView: React.FC = () => {
                   type="button"
                   onClick={startLiveSession}
                   disabled={connecting}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold cursor-pointer"
                 >
                   {connecting ? <Radio className="w-4 h-4 animate-spin" /> : <Mic className="w-4 h-4" />}
                   <span>{connecting ? 'Connecting...' : 'Start Live Voice'}</span>
@@ -301,12 +301,12 @@ export const VoiceStudioView: React.FC = () => {
               </div>
             )}
 
-            <div className="h-72 overflow-y-auto rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] p-4 space-y-3">
+            <div className="h-72 overflow-y-auto rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] p-4 space-y-3">
               {transcripts.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-xs text-neutral-500 text-center">
                   {connected ? (
                     <>
-                      <Mic className="w-6 h-6 text-[#D4B483] mb-2" />
+                      <Mic className="w-6 h-6 text-teal-500 mb-2" />
                       <p>Listening via Gemini Live (16kHz PCM). Speak naturally or interrupt anytime.</p>
                     </>
                   ) : (
@@ -319,8 +319,8 @@ export const VoiceStudioView: React.FC = () => {
               ) : (
                 transcripts.map((t, idx) => (
                   <div key={idx} className="text-xs leading-relaxed">
-                    <span className="font-semibold text-[#B8893A] dark:text-[#D4B483] mr-2">
-                      {t.role === 'user' ? 'You:' : 'SUB AI:'}
+                    <span className="font-semibold text-teal-600 dark:text-teal-400 mr-2">
+                      {t.role === 'user' ? 'You:' : 'NEXUS AI:'}
                     </span>
                     <span>{t.text}</span>
                   </div>
@@ -344,11 +344,11 @@ export const VoiceStudioView: React.FC = () => {
                   value={liveTextInput}
                   onChange={(e) => setLiveTextInput(e.target.value)}
                   placeholder="Send text message into active live voice session..."
-                  className="flex-1 px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+                  className="flex-1 px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
                 />
                 <button
                   type="submit"
-                  className="px-3 py-2 rounded-lg bg-[#D4B483] text-[#0C0D10] text-xs font-semibold cursor-pointer"
+                  className="px-3 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>
@@ -375,7 +375,7 @@ export const VoiceStudioView: React.FC = () => {
                 />
               </label>
               {batchTranscript && (
-                <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] text-xs whitespace-pre-wrap leading-relaxed">
+                <div className="p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-xs whitespace-pre-wrap leading-relaxed">
                   {batchTranscript}
                 </div>
               )}
@@ -391,12 +391,12 @@ export const VoiceStudioView: React.FC = () => {
                 onChange={(e) => setTtsText(e.target.value)}
                 rows={4}
                 placeholder="Enter text to synthesize via gemini-3.8-flash-lite-tts..."
-                className="w-full p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] text-xs"
+                className="w-full p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-xs"
               />
               <button
                 type="submit"
                 disabled={synthesizing || !ttsText.trim()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
               >
                 <Volume2 className="w-4 h-4" />
                 <span>{synthesizing ? 'Synthesizing...' : 'Generate Audio'}</span>

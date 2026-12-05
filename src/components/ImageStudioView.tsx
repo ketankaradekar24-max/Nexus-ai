@@ -160,7 +160,7 @@ export const ImageStudioView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sub-ai-image-${img.id}.png`;
+    a.download = `nexus-ai-image-${img.id}.png`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -251,22 +251,22 @@ export const ImageStudioView: React.FC = () => {
               onClick={() => setTab('generate')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                 tab === 'generate'
-                  ? 'bg-white dark:bg-[#0C0D10] text-neutral-900 dark:text-white shadow-sm'
+                  ? 'bg-white dark:bg-[#0D0E12] text-neutral-900 dark:text-white shadow-sm'
                   : 'text-neutral-600 dark:text-neutral-400'
               }`}
             >
-              Generate & Edit
+              Generate &amp; Edit
             </button>
             <button
               type="button"
               onClick={() => setTab('vision')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                 tab === 'vision'
-                  ? 'bg-white dark:bg-[#0C0D10] text-neutral-900 dark:text-white shadow-sm'
+                  ? 'bg-white dark:bg-[#0D0E12] text-neutral-900 dark:text-white shadow-sm'
                   : 'text-neutral-600 dark:text-neutral-400'
               }`}
             >
-              Visual Q&A
+              Visual Q&amp;A
             </button>
           </div>
         </div>
@@ -292,7 +292,7 @@ export const ImageStudioView: React.FC = () => {
                     type="button"
                     onClick={handleEnhancePrompt}
                     disabled={enhancing || !prompt.trim()}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B8893A] dark:text-[#D4B483] hover:opacity-80 disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-600 dark:text-teal-400 hover:opacity-80 disabled:opacity-40 cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>{enhancing ? 'Enhancing...' : 'Enhance Prompt'}</span>
@@ -303,7 +303,7 @@ export const ImageStudioView: React.FC = () => {
                   onChange={(e) => setPrompt(e.target.value)}
                   rows={3}
                   placeholder="Describe the scene, lighting, subject, lens, or edit instructions..."
-                  className="w-full p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] text-sm focus:outline-none focus:ring-1 focus:ring-[#D4B483]"
+                  className="w-full p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-sm focus:outline-none focus:ring-1 focus:ring-teal-500"
                 />
               </div>
 
@@ -313,7 +313,7 @@ export const ImageStudioView: React.FC = () => {
                   <select
                     value={model}
                     onChange={(e) => setModel(e.target.value as typeof model)}
-                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
                   >
                     <option value="gemini-3.1-flash-lite-image">Nano Banana Lite</option>
                     <option value="gemini-nano-banana-2.1">Nano Banana 2.1 (1K–4K)</option>
@@ -325,7 +325,7 @@ export const ImageStudioView: React.FC = () => {
                   <select
                     value={aspectRatio}
                     onChange={(e) => setAspectRatio(e.target.value)}
-                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
                   >
                     <option value="1:1">1:1 Square</option>
                     <option value="16:9">16:9 Landscape</option>
@@ -347,7 +347,7 @@ export const ImageStudioView: React.FC = () => {
                     value={resolution}
                     disabled={model !== 'gemini-nano-banana-2.1'}
                     onChange={(e) => setResolution(e.target.value as typeof resolution)}
-                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] disabled:opacity-40"
+                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] disabled:opacity-40"
                   >
                     <option value="1K">1K Standard</option>
                     <option value="2K">2K High</option>
@@ -360,7 +360,7 @@ export const ImageStudioView: React.FC = () => {
                   <select
                     value={stylePreset}
                     onChange={(e) => setStylePreset(e.target.value)}
-                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
                   >
                     <option value="none">None (Prompt Driven)</option>
                     <option value="photorealistic documentary photography, natural shadows">
@@ -383,7 +383,7 @@ export const ImageStudioView: React.FC = () => {
                   <select
                     value={variations}
                     onChange={(e) => setVariations(Number(e.target.value))}
-                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
                   >
                     <option value={1}>1 Image</option>
                     <option value={2}>2 Variations</option>
@@ -413,14 +413,14 @@ export const ImageStudioView: React.FC = () => {
                     value={negativePrompt}
                     onChange={(e) => setNegativePrompt(e.target.value)}
                     placeholder="Optional things to avoid..."
-                    className="px-3 py-1.5 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] w-56"
+                    className="px-3 py-1.5 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] w-56"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={generating || !prompt.trim()}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <ImagePlus className="w-4 h-4" />
                   <span>{generating ? 'Generating...' : 'Generate Image'}</span>
@@ -446,7 +446,7 @@ export const ImageStudioView: React.FC = () => {
                     >
                       <div
                         onClick={() => setLightboxImg(img)}
-                        className="aspect-square bg-neutral-100 dark:bg-[#0C0D10] cursor-pointer overflow-hidden"
+                        className="aspect-square bg-neutral-100 dark:bg-[#0D0E12] cursor-pointer overflow-hidden"
                       >
                         <AuthImage
                           imageId={img.id}
@@ -535,7 +535,7 @@ export const ImageStudioView: React.FC = () => {
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-3">
-                <label className="block p-6 rounded-xl border border-dashed border-neutral-300 dark:border-neutral-700 text-center cursor-pointer hover:border-[#D4B483]">
+                <label className="block p-6 rounded-xl border border-dashed border-neutral-300 dark:border-neutral-700 text-center cursor-pointer hover:border-teal-500">
                   <FolderPlus className="w-6 h-6 mx-auto mb-2 text-neutral-400" />
                   <span className="text-xs text-neutral-500">
                     Click to upload an image for inspection (PNG, JPG, WebP)
@@ -556,17 +556,17 @@ export const ImageStudioView: React.FC = () => {
                   onChange={(e) => setVisionQuestion(e.target.value)}
                   rows={4}
                   placeholder="Ask anything about this image: extract text, explain charts, inspect UI layout, identify objects..."
-                  className="w-full p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] text-sm"
+                  className="w-full p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-sm"
                 />
                 <button
                   type="submit"
                   disabled={!visionImage || !visionQuestion.trim() || analyzing}
-                  className="px-4 py-2 rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
                 >
                   {analyzing ? 'Analyzing...' : 'Analyze Image'}
                 </button>
                 {visionAnswer && (
-                  <div className="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] text-sm whitespace-pre-wrap leading-relaxed">
+                  <div className="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-sm whitespace-pre-wrap leading-relaxed">
                     {visionAnswer}
                   </div>
                 )}

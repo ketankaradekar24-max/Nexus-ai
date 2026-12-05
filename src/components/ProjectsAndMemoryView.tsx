@@ -90,7 +90,7 @@ export const ProjectsView: React.FC<{
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sub-ai-project-${projectId}.zip`;
+    a.download = `nexus-ai-project-${projectId}.zip`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -99,7 +99,7 @@ export const ProjectsView: React.FC<{
     <div className="h-full overflow-y-auto px-4 sm:px-8 py-6">
       <div className="max-w-6xl mx-auto space-y-6">
         <div>
-          <h1 className="font-display text-2xl font-semibold">Projects & Workspaces</h1>
+          <h1 className="font-display text-2xl font-semibold">Projects &amp; Workspaces</h1>
           <p className="text-xs text-neutral-500 mt-1">
             Organize conversations, files, instructions, and shared memory into isolated project workspaces.
           </p>
@@ -117,26 +117,26 @@ export const ProjectsView: React.FC<{
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Project name (e.g. Q4 Market Launch)"
-                className="w-full px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
               />
               <input
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Short description..."
-                className="w-full px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
               />
               <textarea
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
                 rows={2}
                 placeholder="Project-specific AI instructions..."
-                className="w-full px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
               />
               <button
                 type="submit"
                 disabled={creating || !name.trim()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Create Project</span>
@@ -149,7 +149,7 @@ export const ProjectsView: React.FC<{
                   key={p.id}
                   className={`p-4 rounded-xl border flex items-center justify-between gap-3 ${
                     active?.id === p.id
-                      ? 'border-[#D4B483] bg-[#D4B483]/10'
+                      ? 'border-teal-500 bg-teal-500/10'
                       : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A]'
                   }`}
                 >
@@ -159,7 +159,7 @@ export const ProjectsView: React.FC<{
                     className="text-left min-w-0 flex-1 cursor-pointer"
                   >
                     <div className="text-sm font-semibold flex items-center gap-2">
-                      <FolderKanban className="w-4 h-4 text-[#D4B483] shrink-0" />
+                      <FolderKanban className="w-4 h-4 text-teal-500 shrink-0" />
                       <span className="truncate">{p.name}</span>
                     </div>
                     {p.description && (
@@ -199,7 +199,7 @@ export const ProjectsView: React.FC<{
                     <button
                       type="button"
                       onClick={() => onStartProjectChat(active.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold cursor-pointer"
                     >
                       <MessageSquarePlus className="w-3.5 h-3.5" />
                       <span>New Project Chat</span>
@@ -220,7 +220,7 @@ export const ProjectsView: React.FC<{
                     <div className="text-xs font-semibold text-neutral-500 mb-1">
                       Project Instructions
                     </div>
-                    <p className="text-xs leading-relaxed p-3 rounded-lg bg-neutral-50 dark:bg-[#0C0D10] border border-neutral-200 dark:border-neutral-800">
+                    <p className="text-xs leading-relaxed p-3 rounded-lg bg-neutral-50 dark:bg-[#0D0E12] border border-neutral-200 dark:border-neutral-800">
                       {active.instructions}
                     </p>
                   </div>
@@ -237,7 +237,7 @@ export const ProjectsView: React.FC<{
                           key={c.id}
                           type="button"
                           onClick={() => onOpenConversation(c.id)}
-                          className="w-full text-left px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 hover:border-[#D4B483] text-xs flex items-center justify-between cursor-pointer"
+                          className="w-full text-left px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 hover:border-teal-500 text-xs flex items-center justify-between cursor-pointer"
                         >
                           <span className="truncate font-medium">{c.title}</span>
                           <span className="text-[11px] text-neutral-500">{c.model}</span>
@@ -364,15 +364,15 @@ export const MemoryView: React.FC = () => {
             value={customInstructions}
             onChange={(e) => setCustomInstructions(e.target.value)}
             rows={3}
-            placeholder="Tell SUB AI how you prefer responses formatted, your expertise level, or coding conventions..."
-            className="w-full p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] text-xs"
+            placeholder="Tell NEXUS AI how you prefer responses formatted, your expertise level, or coding conventions..."
+            className="w-full p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-xs"
           />
           <div className="flex items-center justify-between">
             <span className="text-xs text-emerald-500">{savedNotice ? 'Preferences saved.' : ''}</span>
             <button
               type="button"
               onClick={saveInstructions}
-              className="px-4 py-2 rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold cursor-pointer"
             >
               Save Instructions
             </button>
@@ -380,7 +380,7 @@ export const MemoryView: React.FC = () => {
         </div>
 
         {candidates.length > 0 && (
-          <div className="p-5 rounded-2xl border border-[#D4B483]/40 bg-[#D4B483]/5 space-y-3">
+          <div className="p-5 rounded-2xl border border-teal-500/40 bg-teal-500/5 space-y-3">
             <h2 className="font-display text-sm font-semibold">
               Pending Memory Suggestions ({candidates.length})
             </h2>
@@ -391,7 +391,7 @@ export const MemoryView: React.FC = () => {
                   className="p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] flex items-center justify-between gap-3"
                 >
                   <div className="text-xs">
-                    <span className="font-medium text-[#B8893A] dark:text-[#D4B483] mr-2">
+                    <span className="font-medium text-teal-600 dark:text-teal-400 mr-2">
                       [{c.category}]
                     </span>
                     <span>{c.content}</span>
@@ -432,7 +432,7 @@ export const MemoryView: React.FC = () => {
             <select
               value={newCategory}
               onChange={(e) => setNewCategory(e.target.value)}
-              className="px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+              className="px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
             >
               <option value="preference">Preference</option>
               <option value="profile">Profile</option>
@@ -444,11 +444,11 @@ export const MemoryView: React.FC = () => {
               value={newContent}
               onChange={(e) => setNewContent(e.target.value)}
               placeholder="Add a durable fact or preference..."
-              className="flex-1 px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+              className="flex-1 px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
             />
             <button
               type="submit"
-              className="px-4 py-2 rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold cursor-pointer"
             >
               Add Memory
             </button>
@@ -475,7 +475,7 @@ export const MemoryView: React.FC = () => {
                         setEditingId(null);
                         await loadAll();
                       }}
-                      className="px-2.5 py-1 text-xs rounded bg-[#D4B483] text-[#0C0D10] font-semibold cursor-pointer"
+                      className="px-2.5 py-1 text-xs rounded bg-teal-600 text-white font-semibold cursor-pointer"
                     >
                       Save
                     </button>

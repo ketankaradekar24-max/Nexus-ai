@@ -25,10 +25,17 @@ import {
   ThumbsUp,
   Timer,
   Volume2,
+  Wrench,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import type { ChatMessage, ChatSource, ConversationItem, UploadedFileItem } from '../types';
+import type {
+  AgentStepEvent,
+  ChatMessage,
+  ChatSource,
+  ConversationItem,
+  UploadedFileItem,
+} from '../types';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
 interface ChatWorkspaceProps {
@@ -78,6 +85,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const [selectedModel, setSelectedModel] = useState(profile?.preferredModel || 'gemini-4-hydrogen');
   const [thinkingLevel, setThinkingLevel] = useState<'auto' | 'low' | 'medium' | 'high' | 'xhigh'>('auto');
   const [webSearch, setWebSearch] = useState(false);
+  const [agentMode, setAgentMode] = useState(false);
   const [isTemporary, setIsTemporary] = useState(false);
   const [systemPrompt, setSystemPrompt] = useState('');
   const [showSystemDrawer, setShowSystemDrawer] = useState(false);
@@ -87,12 +95,14 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const [streamText, setStreamText] = useState('');
   const [streamThinking, setStreamThinking] = useState('');
   const [streamSources, setStreamSources] = useState<ChatSource[]>([]);
+  const [streamSteps, setStreamSteps] = useState<AgentStepEvent[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [editingMsgId, setEditingMsgId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState('');
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [expandedThinking, setExpandedThinking] = useState<Record<number, boolean>>({});
+  const [expandedTools, setExpandedTools] = useState<Record<number, boolean>>({});
 
   // Attachments & Voice
   const [libraryFiles, setLibraryFiles] = useState<UploadedFileItem[]>([]);
@@ -181,6 +191,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     setStreamText('');
     setStreamThinking('');
     setStreamSources([]);
+    setStreamSteps([]);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -188,16 +199,19 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     let resolvedConvId = conv?.id ?? conversationId ?? null;
 
     try {
+      const overrideModel =
+        typeof payload.model === 'string' && payload.model ? payload.model : selectedModel;
       const res = await apiFetch('/api/chat/stream', {
         method: 'POST',
         body: JSON.stringify({
           ...payload,
-          model: selectedModel,
+          model: overrideModel,
           thinkingLevel:
             thinkingLevel !== 'auto' && activeModelSpec?.capabilities.thinking
               ? thinkingLevel
               : undefined,
           enableWebSearch: webSearch && Boolean(activeModelSpec?.capabilities.webGrounding),
+          agentMode: agentMode && Boolean(activeModelSpec?.capabilities.tools),
           isTemporary,
           systemPrompt,
           projectId: conv?.projectId ?? projectId ?? null,
@@ -245,6 +259,19 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             setStreamThinking((prev) => prev + (parsed.text || ''));
           } else if (eventName === 'source') {
             setStreamSources((prev) => [...prev, parsed]);
+          } else if (eventName === 'agent_step') {
+            const stepEvt = parsed as AgentStepEvent;
+            setStreamSteps((prev) => {
+              const idx = prev.findIndex(
+                (s) => s.step === stepEvt.step && s.tool === stepEvt.tool,
+              );
+              if (idx >= 0) {
+                const next = [...prev];
+                next[idx] = stepEvt;
+                return next;
+              }
+              return [...prev, stepEvt];
+            });
           } else if (eventName === 'done') {
             if (resolvedConvId) {
               const refresh = await apiFetch(`/api/conversations/${resolvedConvId}`);
@@ -277,6 +304,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       setStreamText('');
       setStreamThinking('');
       setStreamSources([]);
+      setStreamSteps([]);
       abortRef.current = null;
     }
   };
@@ -329,6 +357,30 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       continueMessageId: msg.id,
       message: '',
     });
+  };
+
+  const handleRetryLastTurn = async (overrideModel?: string) => {
+    if (streaming) return;
+    if (overrideModel) {
+      setSelectedModel(overrideModel);
+    }
+    const lastActive = activeMessages[activeMessages.length - 1];
+    if (!lastActive) return;
+    if (lastActive.role === 'user') {
+      await runStreamRequest({
+        conversationId: lastActive.conversationId,
+        retryUserMessageId: lastActive.id,
+        message: '',
+        ...(overrideModel ? { model: overrideModel } : {}),
+      });
+    } else {
+      await runStreamRequest({
+        conversationId: lastActive.conversationId,
+        regenerateFromMessageId: lastActive.id,
+        message: '',
+        ...(overrideModel ? { model: overrideModel } : {}),
+      });
+    }
   };
 
   const switchBranch = async (siblings: ChatMessage[], targetIndex: number) => {
@@ -445,7 +497,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sub-ai-chat-${conv.id}.${format}`;
+    a.download = `nexus-ai-chat-${conv.id}.${format}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -467,7 +519,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
               aria-label="Select AI Model"
-              className="appearance-none pl-3 pr-8 py-1.5 text-xs font-medium rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#181A20] text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-[#D4B483]"
+              className="appearance-none pl-3 pr-8 py-1.5 text-xs font-medium rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#181A20] text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-teal-500"
             >
               {models
                 .filter((m) => !m.capabilities.imageGen)
@@ -503,12 +555,27 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             disabled={!activeModelSpec?.capabilities.webGrounding}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               webSearch
-                ? 'border-[#B8893A] dark:border-[#D4B483] bg-[#D4B483]/15 text-[#9A6E24] dark:text-[#D4B483]'
+                ? 'border-teal-500 bg-teal-500/15 text-teal-700 dark:text-teal-300'
                 : 'border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200'
             } disabled:opacity-40`}
           >
             <Globe className="w-3.5 h-3.5" />
             <span>Web</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAgentMode((a) => !a)}
+            disabled={!activeModelSpec?.capabilities.tools}
+            title="Enable autonomous math, uploaded document search, webpage inspection, and JS/TS syntax verification tools"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              agentMode && activeModelSpec?.capabilities.tools
+                ? 'border-teal-500 bg-teal-500/15 text-teal-700 dark:text-teal-300'
+                : 'border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200'
+            } disabled:opacity-40`}
+          >
+            <Wrench className="w-3.5 h-3.5" />
+            <span>Agent Tools</span>
           </button>
 
           <button
@@ -573,7 +640,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     });
                     setShowSystemDrawer(false);
                   }}
-                  className="text-[#B8893A] dark:text-[#D4B483] font-medium cursor-pointer"
+                  className="text-teal-600 dark:text-teal-400 font-medium cursor-pointer"
                 >
                   Save to thread
                 </button>
@@ -584,7 +651,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               onChange={(e) => setSystemPrompt(e.target.value)}
               rows={2}
               placeholder="Optional persona, formatting rules, or constraints for this conversation..."
-              className="w-full px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0C0D10] focus:outline-none focus:ring-1 focus:ring-[#D4B483]"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0D0E12] focus:outline-none focus:ring-1 focus:ring-teal-500"
             />
           </div>
         </div>
@@ -609,10 +676,10 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           {!loadingConv && activeMessages.length === 0 && !streaming && (
             <div className="py-12">
               <h2 className="font-display text-2xl font-semibold tracking-tight">
-                How can SUB AI help today?
+                How can NEXUS AI help today?
               </h2>
               <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
-                Select a model above, attach documents or images, or enable Web grounding for live citations.
+                Select a model above, attach documents or images, toggle Agent Tools, or enable Web grounding for live citations.
               </p>
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {starterPrompts.map((p) => (
@@ -620,7 +687,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     key={p}
                     type="button"
                     onClick={() => setInput(p)}
-                    className="p-4 text-left text-xs leading-relaxed rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] hover:border-[#D4B483]/60 transition-colors cursor-pointer"
+                    className="p-4 text-left text-xs leading-relaxed rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] hover:border-teal-500/60 transition-colors cursor-pointer"
                   >
                     {p}
                   </button>
@@ -649,7 +716,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   {!isUser && (
                     <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400 mb-2">
                       <span className="font-medium text-neutral-800 dark:text-neutral-200">
-                        {msg.model || 'SUB AI'}
+                        {msg.model || 'NEXUS AI'}
                       </span>
                       {msg.stopped && (
                         <>
@@ -679,6 +746,43 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     </div>
                   )}
 
+                  {!isUser && msg.toolCallsJson && msg.toolCallsJson.length > 0 && (
+                    <div className="mb-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedTools((p) => ({ ...p, [msg.id]: !p[msg.id] }))
+                        }
+                        className="inline-flex items-center gap-1.5 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
+                      >
+                        <Wrench className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                        <span>
+                          {expandedTools[msg.id]
+                            ? `Hide tool trace (${msg.toolCallsJson.length})`
+                            : `Used ${msg.toolCallsJson.length} agent tool${msg.toolCallsJson.length > 1 ? 's' : ''}`}
+                        </span>
+                      </button>
+                      {expandedTools[msg.id] && (
+                        <div className="mt-2 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#14151A] space-y-1.5 text-xs font-mono">
+                          {msg.toolCallsJson.map((tc, idx) => (
+                            <div key={idx} className="flex items-start gap-2 text-neutral-600 dark:text-neutral-400">
+                              <span
+                                className={
+                                  tc.status === 'error'
+                                    ? 'text-red-500'
+                                    : 'text-teal-600 dark:text-teal-400'
+                                }
+                              >
+                                [{tc.tool}]
+                              </span>
+                              <span className="break-all">{tc.detail}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {!isUser && msg.thinkingText && (
                     <div className="mb-3">
                       <button
@@ -688,7 +792,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                         }
                         className="inline-flex items-center gap-1.5 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
                       >
-                        <Brain className="w-3.5 h-3.5 text-[#B8893A] dark:text-[#D4B483]" />
+                        <Brain className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                         <span>
                           {expandedThinking[msg.id] ? 'Hide reasoning trace' : 'Show reasoning trace'}
                         </span>
@@ -707,7 +811,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                         value={editingText}
                         onChange={(e) => setEditingText(e.target.value)}
                         rows={3}
-                        className="w-full p-2.5 rounded-lg bg-white text-neutral-900 dark:bg-[#0C0D10] dark:text-neutral-100 border border-neutral-600 text-sm"
+                        className="w-full p-2.5 rounded-lg bg-white text-neutral-900 dark:bg-[#0D0E12] dark:text-neutral-100 border border-neutral-600 text-sm"
                       />
                       <div className="flex items-center gap-2 justify-end">
                         <button
@@ -720,7 +824,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={() => handleSaveEditAndBranch(msg)}
-                          className="px-3 py-1 text-xs rounded-md bg-[#D4B483] text-[#0C0D10] font-semibold cursor-pointer"
+                          className="px-3 py-1 text-xs rounded-md bg-teal-600 hover:bg-teal-500 text-white font-semibold cursor-pointer"
                         >
                           Save & Branch
                         </button>
@@ -744,7 +848,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                             href={s.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs text-[#B8893A] dark:text-[#D4B483] hover:underline"
+                            className="inline-flex items-center gap-1 text-xs text-teal-600 dark:text-teal-400 hover:underline"
                           >
                             <span>[{i + 1}] {s.title || s.domain}</span>
                             <ExternalLink className="w-3 h-3" />
@@ -874,6 +978,19 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               <div className="text-xs text-neutral-500 mb-2">
                 {activeModelSpec?.displayName || selectedModel} · Streaming
               </div>
+              {streamSteps.length > 0 && (
+                <div className="mb-3 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#14151A] space-y-1.5 text-xs font-mono">
+                  {streamSteps.map((st, idx) => (
+                    <div key={`${st.step}-${st.tool}-${idx}`} className="flex items-start gap-2">
+                      <Wrench className="w-3.5 h-3.5 text-teal-500 shrink-0 mt-0.5" />
+                      <span className="text-teal-600 dark:text-teal-400">[{st.tool}]</span>
+                      <span className="text-neutral-600 dark:text-neutral-300 break-all">
+                        {st.detail}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {streamThinking && (
                 <div className="mb-3 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#14151A] text-xs text-neutral-500 font-mono whitespace-pre-wrap">
                   {streamThinking}
@@ -882,10 +999,12 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               {streamText ? (
                 <MarkdownRenderer content={streamText} />
               ) : (
-                <div className="text-sm text-neutral-500">Generating response...</div>
+                <div className="text-sm text-neutral-500">
+                  {streamSteps.length > 0 ? 'Synthesizing tool results...' : 'Generating response...'}
+                </div>
               )}
               {streamSources.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-3 text-xs text-[#D4B483]">
+                <div className="mt-2 flex flex-wrap gap-3 text-xs text-teal-600 dark:text-teal-400">
                   {streamSources.map((s, idx) => (
                     <span key={idx}>[{idx + 1}] {s.domain}</span>
                   ))}
@@ -895,8 +1014,40 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           )}
 
           {errorMsg && (
-            <div className="p-3.5 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-600 dark:text-red-300">
-              {errorMsg}
+            <div className="p-3.5 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <span>{errorMsg}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                {activeMessages.length > 0 && !streaming && (
+                  <button
+                    type="button"
+                    onClick={() => handleRetryLastTurn()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-600/20 hover:bg-red-600/30 text-red-800 dark:text-red-200 font-medium cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Retry</span>
+                  </button>
+                )}
+                {activeMessages.length > 0 &&
+                  !streaming &&
+                  selectedModel !== 'gemini-3.1-flash-lite' &&
+                  /rate|quota|429/i.test(errorMsg) && (
+                    <button
+                      type="button"
+                      onClick={() => handleRetryLastTurn('gemini-3.1-flash-lite')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-teal-600 hover:bg-teal-500 text-white font-medium cursor-pointer whitespace-nowrap"
+                    >
+                      <span>Use Flash Lite & Retry</span>
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => setErrorMsg(null)}
+                  className="p-1 rounded hover:bg-red-500/20 cursor-pointer"
+                  aria-label="Dismiss error"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
 
@@ -905,7 +1056,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       </div>
 
       {/* Composer */}
-      <div className="px-4 sm:px-6 pb-4 pt-2 border-t border-neutral-200 dark:border-neutral-800/80 bg-white dark:bg-[#0C0D10]">
+      <div className="px-4 sm:px-6 pb-4 pt-2 border-t border-neutral-200 dark:border-neutral-800/80 bg-white dark:bg-[#0D0E12]">
         <form onSubmit={handleSend} className="max-w-3xl mx-auto">
           {(selectedFileIds.length > 0 || inlineImages.length > 0) && (
             <div className="flex flex-wrap gap-2 mb-2">
@@ -961,7 +1112,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               </div>
               {libraryFiles.length === 0 ? (
                 <p className="text-neutral-500">
-                  No uploaded documents yet. Upload files in the Documents & Data workspace.
+                  No uploaded documents yet. Upload files in the Docs &amp; Data workspace.
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto">
@@ -978,7 +1129,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                         }
                         className={`px-2.5 py-1 rounded-md border cursor-pointer ${
                           active
-                            ? 'border-[#D4B483] bg-[#D4B483]/15 text-[#D4B483]'
+                            ? 'border-teal-500 bg-teal-500/15 text-teal-600 dark:text-teal-300'
                             : 'border-neutral-300 dark:border-neutral-700'
                         }`}
                       >
@@ -991,7 +1142,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             </div>
           )}
 
-          <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#14151A] p-2.5 focus-within:border-[#D4B483]/70 transition-colors">
+          <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#14151A] p-2.5 focus-within:border-teal-500/70 transition-colors">
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -1002,7 +1153,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 }
               }}
               rows={2}
-              placeholder="Ask SUB AI anything... (Enter to send, Shift+Enter for new line)"
+              placeholder="Ask NEXUS AI anything... (Enter to send, Shift+Enter for new line)"
               className="w-full resize-none bg-transparent px-2 py-1 text-sm focus:outline-none"
             />
             <div className="flex items-center justify-between pt-2 px-1">
@@ -1060,7 +1211,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 <button
                   type="submit"
                   disabled={!input.trim() && selectedFileIds.length === 0 && inlineImages.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Send</span>
@@ -1094,7 +1245,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={toggleShare}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] cursor-pointer"
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-500 text-white cursor-pointer"
               >
                 {conv.isShared ? 'Revoke Public Link' : 'Enable Public Link'}
               </button>

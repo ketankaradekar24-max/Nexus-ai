@@ -1,4 +1,4 @@
-# SUB AI Security Architecture & Threat Model
+# NEXUS AI Security Architecture & Threat Model
 
 ## 1. Authentication & Session Handling
 - Every authenticated API endpoint (`/api/*` except `/api/health` and read-only `/api/shared/:token`) enforces Firebase ID token verification via `firebase-admin` in `src/middleware/auth.ts`.
@@ -19,5 +19,6 @@
 - **SQL**: All database queries use Drizzle ORM parameterized queries (`src/db/`).
 - **XSS**: Markdown code highlighting uses `DOMParser` -> React token tree mapping (`src/components/MarkdownRenderer.tsx`) rather than raw `dangerouslySetInnerHTML`.
 - **CSV Formula Injection**: Exported CSV cells pass `sanitizeCsvCell`, neutralizing leading `=`, `+`, `-`, `@`, `\t`, and `\r`.
-- **App Builder & Data Lab**: Generated web apps compile in an isolated virtual `esbuild` environment with secret-leakage scanning and render inside an `<iframe sandbox="allow-scripts">` container without `allow-same-origin`. Data Lab transformations execute inside an isolated browser `Worker` with a 1500ms termination timeout.
+- **App Builder, Coding Lab & Data Lab**: Generated web apps compile in an isolated virtual `esbuild` environment with secret-leakage scanning and render inside an `<iframe sandbox="allow-scripts">` container without `allow-same-origin`. Coding Lab JS/TS execution (`POST /api/coding/bundle`) and Data Lab transformations execute exclusively inside isolated browser `Worker`s with network APIs shadowed out and strict execution timeouts (`2500ms` / `1500ms`), never running arbitrary user code on the Node.js host.
+- **Agent Math Sandbox**: Agent `evaluate_math` executes only allowlisted numeric arithmetic and `Math.*` functions inside a restricted `node:vm` context with a `120ms` timeout (`server/ai/agentEngine.ts`), and `fetch_webpage` passes `assertSafeExternalUrl` SSRF checks.
 - **HTTP Hardening**: `helmet` security headers (with iframe embedding permitted for AI Studio preview via `frameguard: false`) and `express-rate-limit` on `/api/*`.

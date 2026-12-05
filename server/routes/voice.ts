@@ -3,7 +3,11 @@ import { z } from 'zod';
 import { db } from '../../src/db/index.ts';
 import { usageLogs } from '../../src/db/schema.ts';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
-import { createGeminiClient, normalizeProviderError } from '../ai/adapters.ts';
+import {
+  createGeminiClient,
+  createGeminiV1BetaClient,
+  normalizeProviderError,
+} from '../ai/adapters.ts';
 
 const router = Router();
 
@@ -77,7 +81,7 @@ router.post('/voice/tts', requireAuth, async (req: AuthRequest, res) => {
   const u = req.dbUser!;
   const startedAt = Date.now();
   try {
-    const ai = createGeminiClient();
+    const ai = createGeminiV1BetaClient();
     const response = await ai.models.generateContent({
       model: 'gemini-3.8-flash-lite-tts',
       contents: [

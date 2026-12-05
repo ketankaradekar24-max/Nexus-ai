@@ -3,7 +3,7 @@ import { Modality, type LiveServerMessage } from '@google/genai';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { adminAuth } from '../src/lib/firebase-admin.ts';
 import { getOrCreateUser } from '../src/db/users.ts';
-import { createGeminiClient } from './ai/adapters.ts';
+import { createGeminiV1BetaClient } from './ai/adapters.ts';
 
 export function attachLiveVoiceGateway(server: http.Server) {
   const wss = new WebSocketServer({ noServer: true });
@@ -43,21 +43,21 @@ async function handleLiveConnection(
   voiceName: string,
   language: string,
 ) {
-  let session: Awaited<ReturnType<ReturnType<typeof createGeminiClient>['live']['connect']>> | null = null;
+  let session: Awaited<ReturnType<ReturnType<typeof createGeminiV1BetaClient>['live']['connect']>> | null = null;
   let closed = false;
 
   try {
-    const ai = createGeminiClient();
+    const ai = createGeminiV1BetaClient();
     const safeVoice = ['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr'].includes(voiceName)
       ? voiceName
       : 'Zephyr';
 
     const sysInstruction = language
-      ? `You are SUB AI in a real-time spoken voice conversation. Keep responses natural, concise, and helpful. Converse in ${language} unless the user switches languages.`
-      : 'You are SUB AI in a real-time spoken voice conversation. Keep responses natural, concise, and helpful.';
+      ? `You are NEXUS AI in a real-time spoken voice conversation. Keep responses natural, concise, and helpful. Converse in ${language} unless the user switches languages.`
+      : 'You are NEXUS AI in a real-time spoken voice conversation. Keep responses natural, concise, and helpful.';
 
     session = await ai.live.connect({
-      model: 'gemini-3.8-live',
+      model: 'gemini-4-live',
       config: {
         responseModalities: [Modality.AUDIO],
         speechConfig: {
@@ -72,7 +72,7 @@ async function handleLiveConnection(
       callbacks: {
         onopen: () => {
           if (!closed && clientWs.readyState === 1) {
-            clientWs.send(JSON.stringify({ type: 'ready', model: 'gemini-3.8-live' }));
+            clientWs.send(JSON.stringify({ type: 'ready', model: 'gemini-4-live' }));
           }
         },
         onmessage: (message: LiveServerMessage) => {

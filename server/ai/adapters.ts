@@ -4,6 +4,11 @@ import { db } from '../../src/db/index.ts';
 import { usageLogs, userApiKeys } from '../../src/db/schema.ts';
 import { decryptSecret } from '../utils/crypto.ts';
 import { assertSafeExternalUrl } from '../utils/security.ts';
+import {
+  AGENT_TOOL_DECLARATIONS,
+  executeAgentTool,
+  type AgentStepEvent,
+} from './agentEngine.ts';
 import { estimateCostUsd, estimateTokens, getModelSpec, type ProviderId } from './registry.ts';
 
 export interface ChatTurnInput {
@@ -21,6 +26,7 @@ export interface StreamCallbacks {
   onDelta: (text: string) => void;
   onThinking?: (text: string) => void;
   onSource?: (source: { title: string; url: string; domain: string }) => void;
+  onAgentStep?: (step: AgentStepEvent) => void;
 }
 
 export interface GenerateChatOptions {
@@ -30,6 +36,7 @@ export interface GenerateChatOptions {
   systemInstruction?: string;
   thinkingLevel?: 'low' | 'medium' | 'high' | 'xhigh';
   enableWebSearch?: boolean;
+  agentMode?: boolean;
   feature?: 'chat' | 'research' | 'builder' | 'docs' | 'coding';
   signal?: AbortSignal;
 }
@@ -38,6 +45,7 @@ export interface GenerateResult {
   text: string;
   thinkingText: string;
   sources: Array<{ title: string; url: string; domain: string }>;
+  toolCalls: AgentStepEvent[];
   inputTokens: number;
   outputTokens: number;
   estimatedCostUsd: number;
@@ -59,6 +67,29 @@ export function createGeminiClient(): GoogleGenAI {
       },
     },
   });
+}
+
+let cachedV1BetaClient: GoogleGenAI | null = null;
+let cachedV1BetaKey = '';
+
+export function createGeminiV1BetaClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured on the server.');
+  }
+  if (!cachedV1BetaClient || cachedV1BetaKey !== apiKey) {
+    cachedV1BetaKey = apiKey;
+    cachedV1BetaClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return cachedV1BetaClient;
 }
 
 export async function getUserProviderStatus(userId: number) {
@@ -157,7 +188,13 @@ export function normalizeProviderError(err: unknown, modelId: string): string {
     return `Access denied for ${modelId}. This model may require a billing-enabled API key in Settings > Secrets.`;
   }
   if (/RESOURCE_EXHAUSTED|429|rate limit/i.test(msg)) {
-    return `Rate or quota limit reached for ${modelId}. Try again shortly or select Gemini 4 Hydrogen.`;
+    if (modelId === 'gemini-4-hydrogen') {
+      return 'Rate or quota limit reached for Gemini 4 Hydrogen (429). Wait ~30–60s and retry, try Gemini 3.1 Flash Lite, or configure another provider in Settings.';
+    }
+    if (modelId === 'gemini-3.1-flash-lite') {
+      return 'Rate or quota limit reached for Gemini 3.1 Flash Lite (429). Your Gemini API key quota is temporarily exhausted — wait ~60s before retrying or use a billing-enabled key.';
+    }
+    return `Rate or quota limit reached for ${modelId} (429). Wait briefly before retrying or switch to Gemini 4 Hydrogen / Gemini 3.1 Flash Lite.`;
   }
   if (/NOT_FOUND|404/i.test(msg)) {
     return `Model "${modelId}" is unavailable on the selected provider.`;
@@ -168,7 +205,7 @@ export function normalizeProviderError(err: unknown, modelId: string): string {
 async function withRetry<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   let attempt = 0;
   let lastErr: unknown;
-  while (attempt < 3) {
+  while (attempt < 2) {
     if (signal?.aborted) {
       throw new Error('Request aborted by user.');
     }
@@ -177,11 +214,12 @@ async function withRetry<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
-      const isTransient = /429|503|502|504|ETIMEDOUT|ECONNRESET/i.test(msg);
-      if (!isTransient || attempt === 2) {
+      const isHardQuota = /RESOURCE_EXHAUSTED|quota|exceeded your current quota|limit:\s*0/i.test(msg);
+      const isTransient = !isHardQuota && /429|503|502|504|ETIMEDOUT|ECONNRESET/i.test(msg);
+      if (!isTransient || attempt === 1) {
         throw err;
       }
-      const delayMs = 600 * Math.pow(2, attempt);
+      const delayMs = 1200 * Math.pow(2, attempt);
       await new Promise((r) => setTimeout(r, delayMs));
       attempt++;
     }
@@ -239,32 +277,184 @@ async function streamGemini(
     });
 
   const thinkingLevel = mapGeminiThinkingLevel(options.modelId, options.thinkingLevel);
-  const config: Record<string, unknown> = {};
+  const baseConfig: Record<string, unknown> = {};
   if (options.systemInstruction?.trim()) {
-    config.systemInstruction = options.systemInstruction.trim();
+    baseConfig.systemInstruction = options.systemInstruction.trim();
   }
   if (thinkingLevel) {
-    config.thinkingConfig = {
+    baseConfig.thinkingConfig = {
       thinkingLevel,
       includeThoughts: true,
     };
-  }
-  if (options.enableWebSearch) {
-    config.tools = [{ googleSearch: {} }];
   }
 
   let fullText = '';
   let thinkingText = '';
   const sourceMap = new Map<string, { title: string; url: string; domain: string }>();
+  const toolCallsLog: AgentStepEvent[] = [];
   let promptTokens = 0;
   let candidateTokens = 0;
+
+  const collectGrounding = (chunks?: Array<{ web?: { uri?: string; title?: string } }>) => {
+    if (!Array.isArray(chunks)) return;
+    for (const gc of chunks) {
+      const uri = gc.web?.uri;
+      if (uri && !sourceMap.has(uri)) {
+        try {
+          const domain = new URL(uri).hostname.replace(/^www\./, '');
+          const src = {
+            title: gc.web?.title || domain,
+            url: uri,
+            domain,
+          };
+          sourceMap.set(uri, src);
+          callbacks.onSource?.(src);
+        } catch {
+          // ignore malformed URL
+        }
+      }
+    }
+  };
+
+  let workingContents = [...contents];
+  let toolRoundsUsed = 0;
+  const maxToolRounds = 4;
+
+  // Autonomous tool-calling orchestration when agentMode is enabled
+  if (options.agentMode) {
+    const tools: Array<Record<string, unknown>> = [
+      { functionDeclarations: AGENT_TOOL_DECLARATIONS },
+    ];
+    if (options.enableWebSearch) {
+      tools.unshift({ googleSearch: {} });
+    }
+    const agentConfig: Record<string, unknown> = {
+      ...baseConfig,
+      tools,
+      ...(options.enableWebSearch
+        ? { toolConfig: { includeServerSideToolInvocations: true } }
+        : {}),
+    };
+
+    while (toolRoundsUsed < maxToolRounds && !options.signal?.aborted) {
+      const turnResp = await withRetry(
+        () =>
+          ai.models.generateContent({
+            model: options.modelId,
+            contents: workingContents,
+            config: agentConfig,
+          }),
+        options.signal,
+      );
+
+      promptTokens += turnResp.usageMetadata?.promptTokenCount ?? 0;
+      candidateTokens += turnResp.usageMetadata?.candidatesTokenCount ?? 0;
+      collectGrounding(turnResp.candidates?.[0]?.groundingMetadata?.groundingChunks);
+
+      const fnCalls = turnResp.functionCalls ?? [];
+      const modelContent = turnResp.candidates?.[0]?.content;
+
+      if (fnCalls.length === 0 || !modelContent) {
+        // Model finished without further tool calls — emit any thought/text parts directly
+        for (const part of modelContent?.parts ?? []) {
+          const p = part as Part & { thought?: boolean };
+          if (p.text) {
+            if (p.thought) {
+              thinkingText += p.text;
+              callbacks.onThinking?.(p.text);
+            } else {
+              fullText += p.text;
+              callbacks.onDelta(p.text);
+            }
+          }
+        }
+        if (!fullText && turnResp.text) {
+          fullText = turnResp.text;
+          callbacks.onDelta(turnResp.text);
+        }
+
+        if (promptTokens === 0) {
+          promptTokens = estimateTokens(
+            options.messages.map((m) => m.content).join(' ') + (options.systemInstruction || ''),
+          );
+        }
+        if (candidateTokens === 0) {
+          candidateTokens = estimateTokens(fullText + thinkingText);
+        }
+
+        return {
+          text: fullText,
+          thinkingText,
+          sources: Array.from(sourceMap.values()),
+          toolCalls: toolCallsLog,
+          inputTokens: promptTokens,
+          outputTokens: candidateTokens,
+          estimatedCostUsd: estimateCostUsd(options.modelId, promptTokens, candidateTokens),
+          provider: 'gemini',
+          model: options.modelId,
+          latencyMs: Date.now() - startedAt,
+        };
+      }
+
+      toolRoundsUsed++;
+      workingContents = [...workingContents, modelContent];
+
+      const responseParts: Part[] = [];
+      for (const fc of fnCalls) {
+        const callName = fc.name || 'unknown_tool';
+        const callArgs = (fc.args || {}) as Record<string, unknown>;
+        const stepIdx = toolCallsLog.length + 1;
+
+        const runningEvt: AgentStepEvent = {
+          step: stepIdx,
+          tool: callName,
+          detail: `Executing ${callName}...`,
+          status: 'running',
+        };
+        callbacks.onAgentStep?.(runningEvt);
+
+        const toolOut = await executeAgentTool({
+          userId: options.userId,
+          name: callName,
+          args: callArgs,
+        });
+
+        const doneEvt: AgentStepEvent = {
+          step: stepIdx,
+          tool: callName,
+          detail: toolOut.ok
+            ? `${callName} completed`
+            : `${callName}: ${String(toolOut.error || 'failed')}`,
+          status: toolOut.ok ? 'done' : 'error',
+        };
+        toolCallsLog.push(doneEvt);
+        callbacks.onAgentStep?.(doneEvt);
+
+        responseParts.push({
+          functionResponse: {
+            id: fc.id,
+            name: callName,
+            response: toolOut,
+          },
+        });
+      }
+
+      workingContents = [...workingContents, { role: 'user', parts: responseParts }];
+    }
+  }
+
+  // Standard streaming synthesis (or final synthesis after maxToolRounds)
+  const streamConfig: Record<string, unknown> = { ...baseConfig };
+  if (options.enableWebSearch) {
+    streamConfig.tools = [{ googleSearch: {} }];
+  }
 
   const stream = await withRetry(
     () =>
       ai.models.generateContentStream({
         model: options.modelId,
-        contents,
-        config,
+        contents: workingContents,
+        config: streamConfig,
       }),
     options.signal,
   );
@@ -286,26 +476,7 @@ async function streamGemini(
       }
     }
 
-    const groundingChunks = chunk.candidates?.[0]?.groundingMetadata?.groundingChunks;
-    if (Array.isArray(groundingChunks)) {
-      for (const gc of groundingChunks) {
-        const uri = gc.web?.uri;
-        if (uri && !sourceMap.has(uri)) {
-          try {
-            const domain = new URL(uri).hostname.replace(/^www\./, '');
-            const src = {
-              title: gc.web?.title || domain,
-              url: uri,
-              domain,
-            };
-            sourceMap.set(uri, src);
-            callbacks.onSource?.(src);
-          } catch {
-            // ignore malformed URL
-          }
-        }
-      }
-    }
+    collectGrounding(chunk.candidates?.[0]?.groundingMetadata?.groundingChunks);
 
     if (chunk.usageMetadata) {
       promptTokens = chunk.usageMetadata.promptTokenCount ?? promptTokens;
@@ -326,6 +497,7 @@ async function streamGemini(
     text: fullText,
     thinkingText,
     sources: Array.from(sourceMap.values()),
+    toolCalls: toolCallsLog,
     inputTokens: promptTokens,
     outputTokens: candidateTokens,
     estimatedCostUsd: estimateCostUsd(options.modelId, promptTokens, candidateTokens),
@@ -430,6 +602,7 @@ async function streamOpenAICompatible(
     text: fullText,
     thinkingText: '',
     sources: [],
+    toolCalls: [],
     inputTokens,
     outputTokens,
     estimatedCostUsd: estimateCostUsd(options.modelId, inputTokens, outputTokens),
@@ -516,6 +689,7 @@ async function streamAnthropic(
     text: fullText,
     thinkingText: '',
     sources: [],
+    toolCalls: [],
     inputTokens,
     outputTokens,
     estimatedCostUsd: estimateCostUsd(options.modelId, inputTokens, outputTokens),
@@ -533,13 +707,48 @@ export async function generateChatStream(
   const provider: ProviderId = spec?.provider ?? 'gemini';
 
   let result: GenerateResult;
+  let activeModel = options.modelId;
+  let emittedDelta = false;
+  const trackedCallbacks: StreamCallbacks = {
+    ...callbacks,
+    onDelta: (delta) => {
+      emittedDelta = true;
+      callbacks.onDelta(delta);
+    },
+  };
+
   try {
     if (provider === 'gemini') {
-      result = await streamGemini(options, callbacks);
+      try {
+        result = await streamGemini(options, trackedCallbacks);
+      } catch (primaryErr) {
+        const rawMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
+        const isQuotaOrRate = /RESOURCE_EXHAUSTED|429|rate limit/i.test(rawMsg);
+        if (
+          isQuotaOrRate &&
+          !emittedDelta &&
+          !options.signal?.aborted &&
+          options.modelId === 'gemini-4-hydrogen'
+        ) {
+          activeModel = 'gemini-3.1-flash-lite';
+          callbacks.onAgentStep?.({
+            step: 0,
+            tool: 'model_fallback',
+            detail: 'Gemini 4 Hydrogen rate-limited — automatically switched to Gemini 3.1 Flash Lite.',
+            status: 'done',
+          });
+          result = await streamGemini(
+            { ...options, modelId: activeModel },
+            trackedCallbacks,
+          );
+        } else {
+          throw primaryErr;
+        }
+      }
     } else if (provider === 'anthropic') {
-      result = await streamAnthropic(options, callbacks);
+      result = await streamAnthropic(options, trackedCallbacks);
     } else {
-      result = await streamOpenAICompatible(provider, options, callbacks);
+      result = await streamOpenAICompatible(provider, options, trackedCallbacks);
     }
 
     await db.insert(usageLogs).values({
@@ -561,7 +770,7 @@ export async function generateChatStream(
       .values({
         userId: options.userId,
         provider,
-        model: options.modelId,
+        model: activeModel,
         feature: options.feature ?? 'chat',
         inputTokens: 0,
         outputTokens: 0,
@@ -570,7 +779,7 @@ export async function generateChatStream(
         status: 'error',
       })
       .catch(() => {});
-    throw new Error(normalizeProviderError(err, options.modelId));
+    throw new Error(normalizeProviderError(err, activeModel));
   }
 }
 

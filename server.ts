@@ -29,6 +29,9 @@ async function startServer() {
       contentSecurityPolicy: false,
       frameguard: false,
       crossOriginEmbedderPolicy: false,
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+      crossOriginResourcePolicy: false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
   );
 
@@ -46,7 +49,7 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
-      app: 'SUB AI',
+      app: 'NEXUS AI',
       timestamp: new Date().toISOString(),
     });
   });
@@ -86,11 +89,11 @@ async function startServer() {
   attachLiveVoiceGateway(httpServer);
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`SUB AI server running on http://0.0.0.0:${PORT}`);
+    console.log(`NEXUS AI server running on http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start SUB AI server:', err);
+  console.error('Failed to start NEXUS AI server:', err);
   process.exit(1);
 });

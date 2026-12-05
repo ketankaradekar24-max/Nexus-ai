@@ -92,8 +92,8 @@
 }
 
 .sub-prose blockquote {
-  border: 1px solid rgba(212, 180, 131, 0.28);
-  background: rgba(212, 180, 131, 0.05);
+  border: 1px solid rgba(20, 184, 166, 0.28);
+  background: rgba(20, 184, 166, 0.06);
   border-radius: 0.5rem;
   padding: 0.625rem 0.875rem;
   margin: 0.75rem 0;

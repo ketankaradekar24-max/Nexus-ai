@@ -115,7 +115,7 @@ export const ResearchView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sub-ai-research-${run.id}.md`;
+    a.download = `nexus-ai-research-${run.id}.md`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -138,7 +138,7 @@ export const ResearchView: React.FC = () => {
               onClick={() => setMode('deep')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                 mode === 'deep'
-                  ? 'bg-white dark:bg-[#0C0D10] text-neutral-900 dark:text-white shadow-sm'
+                  ? 'bg-white dark:bg-[#0D0E12] text-neutral-900 dark:text-white shadow-sm'
                   : 'text-neutral-600 dark:text-neutral-400'
               }`}
             >
@@ -149,7 +149,7 @@ export const ResearchView: React.FC = () => {
               onClick={() => setMode('quick')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                 mode === 'quick'
-                  ? 'bg-white dark:bg-[#0C0D10] text-neutral-900 dark:text-white shadow-sm'
+                  ? 'bg-white dark:bg-[#0D0E12] text-neutral-900 dark:text-white shadow-sm'
                   : 'text-neutral-600 dark:text-neutral-400'
               }`}
             >
@@ -170,13 +170,13 @@ export const ResearchView: React.FC = () => {
                   ? 'Enter a complex research topic for multi-query investigation...'
                   : 'Search current events, documentation, or live facts...'
               }
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] text-sm focus:outline-none focus:ring-1 focus:ring-[#D4B483]"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] text-sm focus:outline-none focus:ring-1 focus:ring-teal-500"
             />
           </div>
           <button
             type="submit"
             disabled={running || !query.trim()}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
           >
             {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Globe className="w-4 h-4" />}
             <span>{running ? 'Researching...' : mode === 'deep' ? 'Run Deep Research' : 'Search Web'}</span>
@@ -250,7 +250,7 @@ export const ResearchView: React.FC = () => {
                           href={s.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="font-medium text-[#B8893A] dark:text-[#D4B483] hover:underline inline-flex items-center gap-1 truncate max-w-full"
+                          className="font-medium text-teal-600 dark:text-teal-400 hover:underline inline-flex items-center gap-1 truncate max-w-full"
                         >
                           <span>[{idx + 1}] {s.title}</span>
                           <ExternalLink className="w-3 h-3 shrink-0" />
@@ -289,7 +289,7 @@ export const ResearchView: React.FC = () => {
                     key={r.id}
                     className={`p-3 rounded-xl border transition-colors flex items-start justify-between gap-2 ${
                       activeRun?.id === r.id
-                        ? 'border-[#D4B483] bg-[#D4B483]/10'
+                        ? 'border-teal-500 bg-teal-500/10'
                         : 'border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-900'
                     }`}
                   >

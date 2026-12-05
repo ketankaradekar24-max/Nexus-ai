@@ -8,9 +8,24 @@ export type WorkspaceView =
   | 'coding'
   | 'projects'
   | 'memory'
+  | 'saved'
   | 'explore'
   | 'usage-evals'
   | 'settings';
+
+export interface CapabilityItem {
+  id: string;
+  label: string;
+  status: 'available' | 'setup_required' | 'coming_soon' | 'error';
+  detail: string;
+}
+
+export interface AgentStepEvent {
+  step: number;
+  tool: string;
+  detail: string;
+  status: 'running' | 'done' | 'error';
+}
 
 export interface UserProfile {
   id: number;
@@ -86,6 +101,7 @@ export interface ChatMessage {
   stopped: boolean;
   sourcesJson: ChatSource[];
   attachmentsJson: Array<{ fileId?: number; name: string; mimeType: string }>;
+  toolCallsJson?: AgentStepEvent[];
   usageJson: {
     inputTokens?: number;
     outputTokens?: number;

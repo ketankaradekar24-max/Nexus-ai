@@ -144,7 +144,7 @@ export const AppBuilderView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sub-ai-app-${active.id}.zip`;
+    a.download = `nexus-ai-app-${active.id}.zip`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -210,7 +210,7 @@ export const AppBuilderView: React.FC = () => {
             <button
               type="button"
               onClick={() => setDeployModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               <Rocket className="w-3.5 h-3.5" />
               <span>Deploy</span>
@@ -244,10 +244,10 @@ export const AppBuilderView: React.FC = () => {
           onChange={(e) => setPrompt(e.target.value)}
           placeholder={
             active
-              ? `Instruct SUB AI to update "${active.name}" (e.g. add dark mode toggle, checkout validation)...`
+              ? `Instruct NEXUS AI to update "${active.name}" (e.g. add dark mode toggle, checkout validation)...`
               : 'Describe a full application (e.g. "Build a professional e-commerce storefront with catalog filters, cart drawer, and checkout")'
           }
-          className="flex-1 min-w-[260px] px-3.5 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0C0D10] text-xs focus:outline-none focus:ring-1 focus:ring-[#D4B483]"
+          className="flex-1 min-w-[260px] px-3.5 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0D0E12] text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
         />
         {!active && !prompt && (
           <button
@@ -257,7 +257,7 @@ export const AppBuilderView: React.FC = () => {
                 'Build a professional e-commerce website with product listings, category filters, shopping cart drawer, and responsive design.',
               )
             }
-            className="px-3 py-2 rounded-xl border border-neutral-300 dark:border-neutral-700 text-xs text-neutral-600 dark:text-neutral-300 hover:border-[#D4B483] cursor-pointer whitespace-nowrap shrink-0"
+            className="px-3 py-2 rounded-xl border border-neutral-300 dark:border-neutral-700 text-xs text-neutral-600 dark:text-neutral-300 hover:border-teal-500 cursor-pointer whitespace-nowrap shrink-0"
           >
             Use E-Commerce Prompt
           </button>
@@ -265,7 +265,7 @@ export const AppBuilderView: React.FC = () => {
         <button
           type="submit"
           disabled={building || !prompt.trim()}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
         >
           {building ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Code2 className="w-3.5 h-3.5" />}
           <span>{building ? 'Building & Verifying...' : active ? 'Update App' : 'Build App'}</span>
@@ -317,7 +317,7 @@ export const AppBuilderView: React.FC = () => {
                     }}
                     className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs font-mono truncate cursor-pointer ${
                       selectedFile === fname
-                        ? 'bg-[#D4B483]/15 text-[#9A6E24] dark:text-[#D4B483]'
+                        ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
                         : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800'
                     }`}
                   >
@@ -329,7 +329,7 @@ export const AppBuilderView: React.FC = () => {
           </div>
 
           {active?.lastBuildLogs && (
-            <div className="p-3 border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] max-h-40 overflow-y-auto">
+            <div className="p-3 border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] max-h-40 overflow-y-auto">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-500 mb-1">
                 <Terminal className="w-3 h-3" />
                 <span>Build Diagnostics</span>
@@ -347,9 +347,9 @@ export const AppBuilderView: React.FC = () => {
         </div>
 
         {/* Right Workspace: Preview / Code / Plan / Checkpoints */}
-        <div className="lg:col-span-9 flex flex-col min-h-0 bg-neutral-100 dark:bg-[#0C0D10]">
+        <div className="lg:col-span-9 flex flex-col min-h-0 bg-neutral-100 dark:bg-[#0D0E12]">
           <div className="px-4 py-2 border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-neutral-100 dark:bg-[#0C0D10]">
+            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-neutral-100 dark:bg-[#0D0E12]">
               {(['preview', 'code', 'plan', 'checkpoints'] as const).map((t) => (
                 <button
                   key={t}
@@ -372,7 +372,7 @@ export const AppBuilderView: React.FC = () => {
                   type="button"
                   onClick={() => setViewport('desktop')}
                   className={`p-1.5 rounded cursor-pointer ${
-                    viewport === 'desktop' ? 'bg-[#D4B483]/20 text-[#D4B483]' : 'text-neutral-500'
+                    viewport === 'desktop' ? 'bg-teal-500/20 text-teal-500' : 'text-neutral-500'
                   }`}
                   title="Desktop viewport"
                 >
@@ -382,7 +382,7 @@ export const AppBuilderView: React.FC = () => {
                   type="button"
                   onClick={() => setViewport('tablet')}
                   className={`p-1.5 rounded cursor-pointer ${
-                    viewport === 'tablet' ? 'bg-[#D4B483]/20 text-[#D4B483]' : 'text-neutral-500'
+                    viewport === 'tablet' ? 'bg-teal-500/20 text-teal-500' : 'text-neutral-500'
                   }`}
                   title="Tablet viewport"
                 >
@@ -392,7 +392,7 @@ export const AppBuilderView: React.FC = () => {
                   type="button"
                   onClick={() => setViewport('mobile')}
                   className={`p-1.5 rounded cursor-pointer ${
-                    viewport === 'mobile' ? 'bg-[#D4B483]/20 text-[#D4B483]' : 'text-neutral-500'
+                    viewport === 'mobile' ? 'bg-teal-500/20 text-teal-500' : 'text-neutral-500'
                   }`}
                   title="Mobile viewport"
                 >
@@ -461,7 +461,7 @@ export const AppBuilderView: React.FC = () => {
                   >
                     <div>
                       <div className="text-xs font-semibold flex items-center gap-2">
-                        <History className="w-3.5 h-3.5 text-[#D4B483]" />
+                        <History className="w-3.5 h-3.5 text-teal-500" />
                         <span>{cp.label}</span>
                       </div>
                       <div className="text-[11px] text-neutral-500 mt-1 tabular-nums">
@@ -514,7 +514,7 @@ export const AppBuilderView: React.FC = () => {
                   setDeployModalOpen(false);
                   void handleDownloadZip();
                 }}
-                className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold rounded-lg bg-teal-600 hover:bg-teal-500 text-white cursor-pointer"
               >
                 Download Deployable ZIP
               </button>

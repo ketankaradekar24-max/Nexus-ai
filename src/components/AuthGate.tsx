@@ -2,17 +2,19 @@ import React from 'react';
 import {
   ArrowRight,
   Code2,
+  ExternalLink,
   FileSearch,
   Globe,
   Image as ImageIcon,
   Layers,
+  Loader2,
   Mic,
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export const AuthGate: React.FC = () => {
-  const { signInWithGoogle, authError } = useAuth();
+  const { signInWithGoogle, signingIn, authError } = useAuth();
 
   const pillars = [
     {
@@ -48,17 +50,19 @@ export const AuthGate: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F8F8F7] dark:bg-[#0C0D10] text-[#14151A] dark:text-[#F2F2F0] flex flex-col justify-between px-6 py-10">
+    <div className="min-h-screen bg-[#F8F8F7] dark:bg-[#0D0E12] text-[#14151A] dark:text-[#F2F2F0] flex flex-col justify-between px-6 py-10">
       <header className="max-w-6xl w-full mx-auto flex items-center justify-between">
         <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
-          SUB AI
+          NEXUS AI
         </span>
         <button
           type="button"
           onClick={signInWithGoogle}
-          className="px-4 py-2 text-sm font-medium rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+          disabled={signingIn}
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-60 disabled:cursor-not-allowed text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
-          Sign in with Google
+          {signingIn && <Loader2 className="w-4 h-4 animate-spin" />}
+          <span>{signingIn ? 'Signing in...' : 'Sign in with Google'}</span>
         </button>
       </header>
 
@@ -71,27 +75,43 @@ export const AuthGate: React.FC = () => {
             Reason, research, design, and build software in one unified environment.
           </h1>
           <p className="mt-4 text-base text-neutral-600 dark:text-neutral-400 leading-relaxed max-w-xl">
-            SUB AI brings together streaming multi-provider chat, grounded web research, studio image generation, document analysis, live voice, and an isolated application builder backed by PostgreSQL persistence.
+            NEXUS AI brings together streaming multi-provider chat, autonomous tool calling, grounded web research, studio image generation, document analysis, live voice, and an isolated application builder backed by PostgreSQL persistence.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <button
               type="button"
               onClick={signInWithGoogle}
-              className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-sm font-semibold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+              disabled={signingIn}
+              className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <span>Continue with Google</span>
-              <ArrowRight className="w-4 h-4" />
+              {signingIn ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <ArrowRight className="w-4 h-4" />
+              )}
+              <span>{signingIn ? 'Opening Google Sign-In...' : 'Continue with Google'}</span>
             </button>
             <div className="inline-flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-              <ShieldCheck className="w-4 h-4 text-[#B8893A] dark:text-[#D4B483]" />
+              <ShieldCheck className="w-4 h-4 text-teal-600 dark:text-teal-400" />
               <span>Encrypted BYOK key vault · Per-user isolated workspace</span>
             </div>
           </div>
 
           {authError && (
-            <div className="mt-4 p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-sm text-red-600 dark:text-red-300">
-              {authError}
+            <div className="mt-4 p-3.5 rounded-xl border border-red-500/30 bg-red-500/10 text-sm text-red-700 dark:text-red-300 space-y-2.5">
+              <p>{authError}</p>
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <a
+                  href={typeof window !== 'undefined' ? window.location.href : '/'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-medium text-teal-700 dark:text-teal-300 hover:underline"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open app in a new tab</span>
+                </a>
+              </div>
             </div>
           )}
         </div>
@@ -104,7 +124,7 @@ export const AuthGate: React.FC = () => {
                 key={item.title}
                 className="p-5 rounded-xl border border-neutral-200 dark:border-neutral-800/90 bg-white dark:bg-[#14151A]"
               >
-                <Icon className="w-5 h-5 text-[#B8893A] dark:text-[#D4B483] mb-3" />
+                <Icon className="w-5 h-5 text-teal-600 dark:text-teal-400 mb-3" />
                 <h2 className="font-display text-sm font-semibold">{item.title}</h2>
                 <p className="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
                   {item.desc}
@@ -116,7 +136,7 @@ export const AuthGate: React.FC = () => {
       </main>
 
       <footer className="max-w-6xl w-full mx-auto text-xs text-neutral-500 dark:text-neutral-500 flex items-center justify-between border-t border-neutral-200 dark:border-neutral-800/80 pt-5">
-        <span>SUB AI Platform</span>
+        <span>NEXUS AI Platform</span>
         <span>PostgreSQL + Multi-Provider Architecture</span>
       </footer>
     </div>

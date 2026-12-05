@@ -3,10 +3,12 @@ import { eq, and, desc } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../src/db/index.ts';
 import {
+  builderProjects,
   conversations,
   generatedImages,
   memoryItems,
   projects,
+  researchRuns,
   uploadedFiles,
   usageLogs,
   userApiKeys,
@@ -33,6 +35,150 @@ router.get('/models', requireAuth, async (req: AuthRequest, res) => {
   } catch (err) {
     console.error('Failed to list models:', err);
     res.status(500).json({ error: 'Failed to load model registry.' });
+  }
+});
+
+router.get('/capabilities', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const dbUser = req.dbUser!;
+    const status = await getUserProviderStatus(dbUser.id);
+    const hasGemini = Boolean(status.gemini?.configured);
+    const hasSearxng = Boolean(process.env.SEARXNG_URL?.trim());
+    const hasAnyLlm =
+      hasGemini ||
+      Boolean(status.openai?.configured) ||
+      Boolean(status.anthropic?.configured) ||
+      Boolean(status.xai?.configured) ||
+      Boolean(status.ollama?.configured);
+
+    const capabilities = [
+      {
+        id: 'chat',
+        label: 'Multi-Model Chat & Agent',
+        status: hasAnyLlm ? 'available' : 'setup_required',
+        detail: hasAnyLlm
+          ? 'Streaming SSE, branching history, selective memory, and autonomous tool execution active.'
+          : 'Configure GEMINI_API_KEY on the server or add an OpenAI/Anthropic/xAI/Ollama key in Settings.',
+      },
+      {
+        id: 'research',
+        label: 'Live Search & Deep Research',
+        status: hasSearxng || hasGemini ? 'available' : 'setup_required',
+        detail: hasSearxng
+          ? 'Live retrieval via configured SearXNG endpoint + SSRF-safe page verification.'
+          : hasGemini
+            ? 'Live retrieval via Gemini Google Search grounding + SSRF-safe page verification.'
+            : 'Requires GEMINI_API_KEY or SEARXNG_URL.',
+      },
+      {
+        id: 'images',
+        label: 'Image Studio & Visual Q&A',
+        status: hasGemini ? 'available' : 'setup_required',
+        detail: hasGemini
+          ? 'Nano Banana image models configured (paid-tier Gemini key required for generation; Visual Q&A active).'
+          : 'Requires GEMINI_API_KEY in server secrets.',
+      },
+      {
+        id: 'builder',
+        label: 'Autonomous App Builder',
+        status: hasAnyLlm ? 'available' : 'setup_required',
+        detail: 'Isolated esbuild virtual bundler + sandboxed preview iframe active.',
+      },
+      {
+        id: 'voice',
+        label: 'Voice Studio (Live & Batch)',
+        status: hasGemini ? 'available' : 'setup_required',
+        detail: hasGemini
+          ? 'Duplex WebSocket (/ws/live via gemini-4-live) + batch transcription & v1beta TTS active.'
+          : 'Requires GEMINI_API_KEY for Live Voice, transcription, and speech synthesis.',
+      },
+      {
+        id: 'docs_data',
+        label: 'Docs & Data Lab',
+        status: 'available',
+        detail: 'PDF/DOCX/CSV/XLSX/PPTX extraction + isolated browser Web Worker sandbox active.',
+      },
+      {
+        id: 'coding',
+        label: 'Coding Lab & Sandbox',
+        status: 'available',
+        detail: 'Server esbuild static checks + isolated browser Web Worker JS/TS execution active.',
+      },
+    ];
+
+    res.json({ capabilities, providers: status });
+  } catch (err) {
+    console.error('Capabilities check failed:', err);
+    res.status(500).json({ error: 'Failed to inspect platform capabilities.' });
+  }
+});
+
+router.get('/saved', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const u = req.dbUser!;
+    const [pinnedConversations, sharedConversations, researchReports, savedApps, savedImages, memories] =
+      await Promise.all([
+        db
+          .select()
+          .from(conversations)
+          .where(and(eq(conversations.userId, u.id), eq(conversations.pinned, true)))
+          .orderBy(desc(conversations.updatedAt))
+          .limit(30),
+        db
+          .select()
+          .from(conversations)
+          .where(and(eq(conversations.userId, u.id), eq(conversations.isShared, true)))
+          .orderBy(desc(conversations.updatedAt))
+          .limit(30),
+        db
+          .select()
+          .from(researchRuns)
+          .where(eq(researchRuns.userId, u.id))
+          .orderBy(desc(researchRuns.createdAt))
+          .limit(20),
+        db
+          .select({
+            id: builderProjects.id,
+            name: builderProjects.name,
+            description: builderProjects.description,
+            lastBuildStatus: builderProjects.lastBuildStatus,
+            updatedAt: builderProjects.updatedAt,
+          })
+          .from(builderProjects)
+          .where(eq(builderProjects.userId, u.id))
+          .orderBy(desc(builderProjects.updatedAt))
+          .limit(20),
+        db
+          .select({
+            id: generatedImages.id,
+            prompt: generatedImages.prompt,
+            model: generatedImages.model,
+            aspectRatio: generatedImages.aspectRatio,
+            createdAt: generatedImages.createdAt,
+          })
+          .from(generatedImages)
+          .where(eq(generatedImages.userId, u.id))
+          .orderBy(desc(generatedImages.createdAt))
+          .limit(20),
+        db
+          .select()
+          .from(memoryItems)
+          .where(eq(memoryItems.userId, u.id))
+          .orderBy(desc(memoryItems.updatedAt))
+          .limit(20),
+      ]);
+
+    res.json({
+      pinnedConversations,
+      sharedConversations,
+      researchReports,
+      savedApps,
+      savedImages,
+      memories,
+    });
+  } catch (err) {
+    console.error('Failed to load saved items:', err);
+    res.status(500).json({ error: 'Failed to load saved workspace items.' });
   }
 });
 
@@ -216,7 +362,7 @@ router.get('/account/export', requireAuth, async (req: AuthRequest, res) => {
       db.select().from(usageLogs).where(eq(usageLogs.userId, u.id)).orderBy(desc(usageLogs.createdAt)).limit(500),
     ]);
 
-    res.setHeader('Content-Disposition', `attachment; filename="sub-ai-export-${u.id}.json"`);
+    res.setHeader('Content-Disposition', `attachment; filename="nexus-ai-export-${u.id}.json"`);
     res.json({
       exportedAt: new Date().toISOString(),
       user: {

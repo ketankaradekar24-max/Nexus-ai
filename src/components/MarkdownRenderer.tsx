@@ -98,7 +98,7 @@ export const MarkdownRenderer: React.FC<{ content: string }> = ({ content }) => 
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#B8893A] dark:text-[#D4B483] underline underline-offset-2 hover:opacity-80"
+                className="text-teal-600 dark:text-teal-400 underline underline-offset-2 hover:opacity-80"
               >
                 {children}
               </a>

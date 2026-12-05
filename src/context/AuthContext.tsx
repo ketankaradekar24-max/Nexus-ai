@@ -6,13 +6,15 @@ import {
   type User,
 } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase';
-import type { ModelSpec, UserProfile } from '../types';
+import type { CapabilityItem, ModelSpec, UserProfile } from '../types';
 
 interface AuthContextValue {
   firebaseUser: User | null;
   profile: UserProfile | null;
   models: ModelSpec[];
+  capabilities: CapabilityItem[];
   loading: boolean;
+  signingIn: boolean;
   authError: string | null;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -20,6 +22,7 @@ interface AuthContextValue {
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
   refreshProfile: () => Promise<void>;
   refreshModels: () => Promise<void>;
+  refreshCapabilities: () => Promise<void>;
   setThemeLocal: (theme: 'dark' | 'light') => void;
 }
 
@@ -29,7 +32,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [models, setModels] = useState<ModelSpec[]>([]);
+  const [capabilities, setCapabilities] = useState<CapabilityItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const tokenRef = useRef<string | null>(null);
 
@@ -84,6 +89,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [apiFetch]);
 
+  const refreshCapabilities = useCallback(async () => {
+    const res = await apiFetch('/api/capabilities');
+    if (res.ok) {
+      const data = await res.json();
+      setCapabilities(data.capabilities || []);
+    }
+  }, [apiFetch]);
+
   useEffect(() => {
     const unsub = onIdTokenChanged(auth, async (user) => {
       setFirebaseUser(user);
@@ -91,13 +104,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         tokenRef.current = null;
         setProfile(null);
         setModels([]);
+        setCapabilities([]);
         setLoading(false);
         return;
       }
       try {
         const token = await user.getIdToken();
         tokenRef.current = token;
-        await Promise.all([refreshProfile(), refreshModels()]);
+        await Promise.all([refreshProfile(), refreshModels(), refreshCapabilities()]);
         setAuthError(null);
       } catch (err) {
         setAuthError(err instanceof Error ? err.message : 'Failed to initialize session.');
@@ -106,16 +120,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     });
     return () => unsub();
-  }, [refreshModels, refreshProfile]);
+  }, [refreshCapabilities, refreshModels, refreshProfile]);
 
   const signInWithGoogle = useCallback(async () => {
+    if (signingIn) return;
     setAuthError(null);
+    setSigningIn(true);
     try {
       await signInWithPopup(auth, googleAuthProvider);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Sign-in was cancelled or failed.');
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/popup-closed-by-user') {
+        setAuthError(
+          'Google sign-in popup was closed before completing login. Please try again and complete sign-in in the popup, or open this app in a new browser tab if popups are restricted.',
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'Your browser blocked the Google sign-in popup. Allow popups for this site or open the app in a new tab and try again.',
+        );
+      } else if (code === 'auth/cancelled-popup-request') {
+        setAuthError('Previous sign-in popup was superseded. Please click Sign in once and wait for the popup.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Domain "${window.location.hostname}" is not authorized for Firebase sign-in. Add it in Firebase Console -> Authentication -> Settings -> Authorized domains.`,
+        );
+      } else {
+        setAuthError(err instanceof Error ? err.message : 'Sign-in was cancelled or failed.');
+      }
+    } finally {
+      setSigningIn(false);
     }
-  }, []);
+  }, [signingIn]);
 
   const signOut = useCallback(async () => {
     await firebaseSignOut(auth);
@@ -137,7 +175,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         firebaseUser,
         profile,
         models,
+        capabilities,
         loading,
+        signingIn,
         authError,
         signInWithGoogle,
         signOut,
@@ -145,6 +185,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         apiFetch,
         refreshProfile,
         refreshModels,
+        refreshCapabilities,
         setThemeLocal,
       }}
     >

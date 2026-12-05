@@ -61,18 +61,66 @@ router.post('/coding/assist', requireAuth, async (req: AuthRequest, res) => {
       userId: u.id,
       modelId: model || 'gemini-4-hydrogen',
       feature: 'coding',
-      systemInstruction: `You are SUB AI Coding Assistant (${language}). ${modeDirectives[mode]}`,
+      systemInstruction: `You are NEXUS AI Coding Assistant (${language}). ${modeDirectives[mode]} Never claim code was executed unless the user runs it in the sandbox.`,
       prompt: `${prompt}\n\n${code ? `Source Code:\n\`\`\`${language}\n${code}\n\`\`\`\n` : ''}${staticDiagnostic ? `\n${staticDiagnostic}` : ''}`,
     });
 
+    // Verify generated JS/TS fenced code blocks via esbuild when applicable
+    let generatedCodeCheck = '';
+    if (['typescript', 'tsx', 'javascript', 'jsx'].includes(language.toLowerCase())) {
+      const codeMatch = aiRes.text.match(/```(?:ts|typescript|tsx|js|javascript|jsx)?\n([\s\S]*?)```/i);
+      if (codeMatch?.[1]) {
+        try {
+          const genLoader =
+            language.toLowerCase() === 'tsx'
+              ? 'tsx'
+              : language.toLowerCase() === 'jsx'
+                ? 'jsx'
+                : language.toLowerCase() === 'javascript'
+                  ? 'js'
+                  : 'ts';
+          await esbuild.transform(codeMatch[1], { loader: genLoader });
+          generatedCodeCheck = 'Generated code check (esbuild): passed with 0 syntax errors.';
+        } catch (err) {
+          generatedCodeCheck = `Generated code check (esbuild): ${err instanceof Error ? err.message : String(err)}`;
+        }
+      }
+    }
+
     res.json({
       result: aiRes.text,
-      staticDiagnostic,
+      staticDiagnostic: [staticDiagnostic, generatedCodeCheck].filter(Boolean).join('\n'),
       model: aiRes.model,
     });
   } catch (err) {
     res.status(400).json({
       error: err instanceof Error ? err.message : 'Coding assistant request failed.',
+    });
+  }
+});
+
+const bundleCodeSchema = z.object({
+  code: z.string().min(1).max(40000),
+  language: z.enum(['typescript', 'javascript']),
+});
+
+router.post('/coding/bundle', requireAuth, async (req: AuthRequest, res) => {
+  const parsed = bundleCodeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Code snippet is required for sandbox execution.' });
+    return;
+  }
+  try {
+    const loader = parsed.data.language === 'typescript' ? 'ts' : 'js';
+    const transformed = await esbuild.transform(parsed.data.code, {
+      loader,
+      format: 'cjs',
+      target: 'es2020',
+    });
+    res.json({ compiledJs: transformed.code });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to compile code for sandbox.',
     });
   }
 });
@@ -265,7 +313,7 @@ router.post('/data/export-csv', requireAuth, async (req: AuthRequest, res) => {
     .join('\n');
 
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="sub-ai-dataset-export.csv"');
+  res.setHeader('Content-Disposition', 'attachment; filename="nexus-ai-dataset-export.csv"');
   res.send(csv);
 });
 

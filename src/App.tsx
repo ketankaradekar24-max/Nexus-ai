@@ -7,18 +7,24 @@ import {
   BookMarked,
   Brain,
   Check,
+  ChevronDown,
+  ChevronRight,
   Code2,
   Compass,
+  Cpu,
   FileSpreadsheet,
   FolderKanban,
   Globe,
   Hammer,
   Image as ImageIcon,
+  Layers,
   LogOut,
   Menu,
   MessageSquare,
   Mic,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Pin,
   PinOff,
@@ -40,6 +46,7 @@ import { VoiceStudioView } from './components/VoiceStudioView';
 import { DocsAndDataView } from './components/DocsAndDataView';
 import { CodingView } from './components/CodingView';
 import { ProjectsView, MemoryView } from './components/ProjectsAndMemoryView';
+import { SavedItemsView } from './components/SavedItemsView';
 import {
   ExploreModelsView,
   UsageAndEvalsView,
@@ -75,7 +82,7 @@ class WorkspaceErrorBoundary extends Component<
                 this.setState({ hasError: false, message: '' });
                 this.props.onReset();
               }}
-              className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-medium"
+              className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-medium cursor-pointer"
             >
               Return to Chat
             </button>
@@ -126,20 +133,20 @@ const SharedConversationView: React.FC<{ token: string }> = ({ token }) => {
   }, [token]);
 
   return (
-    <div className="min-h-screen bg-neutral-50 dark:bg-[#0D0E12] text-neutral-900 dark:text-neutral-100">
+    <div className="min-h-screen bg-[#F8F8F7] dark:bg-[#0D0E12] text-neutral-900 dark:text-neutral-100">
       <header className="border-b border-neutral-200 dark:border-neutral-800 bg-white/90 dark:bg-[#14151A]/90 backdrop-blur px-6 h-14 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-lg bg-teal-600 text-white flex items-center justify-center">
             <Sparkles className="w-4 h-4" />
           </div>
-          <span className="font-display font-semibold text-sm tracking-tight">SUB AI</span>
+          <span className="font-display font-semibold text-sm tracking-tight">NEXUS AI</span>
           <span className="text-xs text-neutral-500">Shared Snapshot</span>
         </div>
         <a
           href="/"
           className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-medium whitespace-nowrap"
         >
-          Open SUB AI
+          Open NEXUS AI
         </a>
       </header>
 
@@ -192,22 +199,36 @@ interface NavItem {
   id: WorkspaceView;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  exploreFocus?: 'explore' | 'models';
 }
 
-const NAV_ITEMS: NavItem[] = [
+const PRIMARY_NAV: NavItem[] = [
   { id: 'chat', label: 'Chat', icon: MessageSquare },
+  { id: 'explore', label: 'Explore', icon: Compass, exploreFocus: 'explore' },
+  { id: 'projects', label: 'Projects', icon: FolderKanban },
+];
+
+const WORKSPACE_NAV: NavItem[] = [
   { id: 'research', label: 'Live Search', icon: Globe },
   { id: 'images', label: 'Image Studio', icon: ImageIcon },
   { id: 'builder', label: 'App Builder', icon: Hammer },
   { id: 'voice', label: 'Voice Studio', icon: Mic },
   { id: 'docs-data', label: 'Docs & Data', icon: FileSpreadsheet },
   { id: 'coding', label: 'Coding Lab', icon: Code2 },
-  { id: 'projects', label: 'Projects', icon: FolderKanban },
+];
+
+const PERSONAL_NAV: NavItem[] = [
+  { id: 'saved', label: 'Saved Items', icon: Bookmark },
   { id: 'memory', label: 'Memory', icon: Brain },
-  { id: 'explore', label: 'Models', icon: Compass },
-  { id: 'usage-evals', label: 'Usage & Evals', icon: Activity },
+];
+
+const PLATFORM_NAV: NavItem[] = [
+  { id: 'explore', label: 'Models', icon: Cpu, exploreFocus: 'models' },
+  { id: 'usage-evals', label: 'Usage & Analytics', icon: Activity },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
+
+const ALL_NAV_ITEMS = [...PRIMARY_NAV, ...WORKSPACE_NAV, ...PERSONAL_NAV, ...PLATFORM_NAV];
 
 const WorkspaceShell: React.FC = () => {
   const {
@@ -221,8 +242,12 @@ const WorkspaceShell: React.FC = () => {
   } = useAuth();
 
   const [view, setView] = useState<WorkspaceView>('chat');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [exploreFocus, setExploreFocus] = useState<'explore' | 'models'>('explore');
+  const [sidebarExpanded, setSidebarExpanded] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  const [workspacesOpen, setWorkspacesOpen] = useState(true);
+  const [personalOpen, setPersonalOpen] = useState(true);
 
   const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
@@ -263,11 +288,19 @@ const WorkspaceShell: React.FC = () => {
     setMobileDrawerOpen(false);
   }, []);
 
+  const navigateTo = useCallback((item: NavItem) => {
+    if (item.exploreFocus) {
+      setExploreFocus(item.exploreFocus);
+    }
+    setView(item.id);
+    setMobileDrawerOpen(false);
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setSidebarOpen(true);
+        setSidebarExpanded(true);
         setMobileDrawerOpen(true);
         setTimeout(() => searchInputRef.current?.focus(), 40);
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'n') {
@@ -337,8 +370,8 @@ const WorkspaceShell: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-neutral-50 dark:bg-[#0D0E12] text-neutral-500 text-sm">
-        Initializing SUB AI workspace...
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F8F7] dark:bg-[#0D0E12] text-neutral-500 text-sm">
+        Initializing NEXUS AI workspace...
       </div>
     );
   }
@@ -347,213 +380,332 @@ const WorkspaceShell: React.FC = () => {
     return <AuthGate />;
   }
 
-  const activeNav = NAV_ITEMS.find((n) => n.id === view) || NAV_ITEMS[0];
+  const activeNav =
+    ALL_NAV_ITEMS.find(
+      (n) => n.id === view && (n.id !== 'explore' || n.exploreFocus === exploreFocus),
+    ) || ALL_NAV_ITEMS[0];
 
-  const renderSidebarContent = () => (
+  const renderNavButton = (item: NavItem, collapsed: boolean) => {
+    const Icon = item.icon;
+    const isExplore = item.id === 'explore';
+    const active = view === item.id && (!isExplore || item.exploreFocus === exploreFocus);
+    return (
+      <button
+        key={`${item.id}-${item.label}`}
+        type="button"
+        onClick={() => navigateTo(item)}
+        title={collapsed ? item.label : undefined}
+        className={`w-full flex items-center ${
+          collapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2.5 py-1.5'
+        } rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+          active
+            ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
+            : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800/70'
+        }`}
+      >
+        <Icon className="w-4 h-4 shrink-0" />
+        {!collapsed && <span className="truncate">{item.label}</span>}
+      </button>
+    );
+  };
+
+  const renderSidebarContent = (collapsed: boolean) => (
     <div className="flex flex-col h-full bg-white dark:bg-[#14151A] border-r border-neutral-200 dark:border-neutral-800">
-      <div className="h-14 px-4 flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
+      {/* Brand + New Chat */}
+      <div className="h-14 px-3 flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 shrink-0">
+        <div className={`flex items-center gap-2.5 min-w-0 ${collapsed ? 'mx-auto' : ''}`}>
           <div className="w-7 h-7 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0">
             <Sparkles className="w-4 h-4" />
           </div>
-          <span className="font-display font-semibold text-sm tracking-tight truncate">
-            SUB AI
-          </span>
+          {!collapsed && (
+            <span className="font-display font-bold text-sm tracking-tight truncate">
+              NEXUS AI
+            </span>
+          )}
         </div>
-        <button
-          onClick={() => startNewChat(null)}
-          title="New Chat (Ctrl+Shift+N)"
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-medium whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          New
-        </button>
-      </div>
-
-      <div className="p-2.5 space-y-0.5 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = view === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => {
-                setView(item.id);
-                setMobileDrawerOpen(false);
-              }}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                active
-                  ? 'bg-teal-500/15 text-teal-600 dark:text-teal-300'
-                  : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800/70'
-              }`}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="px-3 pt-3 pb-2 space-y-2 shrink-0">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-2.5" />
-          <input
-            ref={searchInputRef}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search chats (Ctrl+K)"
-            className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-xs outline-none focus:border-teal-500"
-          />
-        </div>
-        <div className="flex items-center justify-between text-[11px] text-neutral-500 px-0.5">
-          <span className="font-medium uppercase tracking-wider">
-            {showArchived ? 'Archived' : 'Conversations'}
-          </span>
+        {!collapsed && (
           <button
-            onClick={() => setShowArchived((s) => !s)}
-            className="inline-flex items-center gap-1 hover:text-neutral-800 dark:hover:text-neutral-200"
+            type="button"
+            onClick={() => startNewChat(null)}
+            title="New Chat (Ctrl+Shift+N)"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {showArchived ? (
-              <>
-                <BookMarked className="w-3 h-3" /> Active
-              </>
-            ) : (
-              <>
-                <Bookmark className="w-3 h-3" /> Archived
-              </>
-            )}
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Chat</span>
           </button>
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-1">
-        {conversations.length === 0 ? (
-          <div className="text-[11px] text-neutral-500 px-2 py-4 text-center">
-            {searchQuery
-              ? 'No matching conversations.'
-              : showArchived
-                ? 'No archived conversations.'
-                : 'Start a conversation to build history.'}
-          </div>
-        ) : (
-          conversations.map((conv) => {
-            const isSelected = view === 'chat' && activeConversationId === conv.id;
-            return (
-              <div
-                key={conv.id}
-                className={`group flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
-                  isSelected
-                    ? 'bg-neutral-200/80 dark:bg-neutral-800 text-neutral-900 dark:text-white'
-                    : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800/60'
-                }`}
-              >
-                {editingConvId === conv.id ? (
-                  <div className="flex items-center gap-1 w-full">
-                    <input
-                      autoFocus
-                      value={editingTitle}
-                      onChange={(e) => setEditingTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') void handleRenameSubmit(conv.id);
-                        if (e.key === 'Escape') setEditingConvId(null);
-                      }}
-                      className="flex-1 min-w-0 px-1.5 py-0.5 rounded bg-white dark:bg-[#0D0E12] border border-teal-500 text-xs outline-none"
-                    />
-                    <button
-                      onClick={() => void handleRenameSubmit(conv.id)}
-                      className="text-teal-500 p-0.5"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <button
-                      onClick={() => {
-                        setActiveConversationId(conv.id);
-                        setActiveProjectId(conv.projectId);
-                        setView('chat');
-                        setMobileDrawerOpen(false);
-                      }}
-                      className="flex-1 min-w-0 text-left flex items-center gap-1.5 truncate"
-                    >
-                      {conv.pinned && <Pin className="w-3 h-3 text-teal-500 shrink-0" />}
-                      <span className="truncate">{conv.title}</span>
-                    </button>
-                    <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
-                      <button
-                        onClick={() => {
-                          setEditingConvId(conv.id);
-                          setEditingTitle(conv.title);
-                        }}
-                        title="Rename"
-                        className="p-1 rounded hover:bg-neutral-200 dark:hover:bg-neutral-700"
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </button>
-                      <button
-                        onClick={() => void handleTogglePin(conv)}
-                        title={conv.pinned ? 'Unpin' : 'Pin'}
-                        className="p-1 rounded hover:bg-neutral-200 dark:hover:bg-neutral-700"
-                      >
-                        {conv.pinned ? (
-                          <PinOff className="w-3 h-3" />
-                        ) : (
-                          <Pin className="w-3 h-3" />
-                        )}
-                      </button>
-                      <button
-                        onClick={() => void handleToggleArchive(conv)}
-                        title={conv.archived ? 'Restore' : 'Archive'}
-                        className="p-1 rounded hover:bg-neutral-200 dark:hover:bg-neutral-700"
-                      >
-                        {conv.archived ? (
-                          <ArchiveRestore className="w-3 h-3" />
-                        ) : (
-                          <Archive className="w-3 h-3" />
-                        )}
-                      </button>
-                      <button
-                        onClick={() => void handleDeleteConversation(conv.id)}
-                        title="Delete"
-                        className="p-1 rounded hover:bg-red-500/15 text-red-500"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            );
-          })
         )}
       </div>
 
-      <div className="p-3 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          {profile?.avatarUrl ? (
-            <img
-              src={profile.avatarUrl}
-              alt={profile.displayName || 'User'}
-              className="w-7 h-7 rounded-full object-cover shrink-0"
-              referrerPolicy="no-referrer"
-            />
+      {collapsed && (
+        <div className="p-2 border-b border-neutral-200 dark:border-neutral-800 shrink-0">
+          <button
+            type="button"
+            onClick={() => startNewChat(null)}
+            title="New Chat (Ctrl+Shift+N)"
+            className="w-full flex items-center justify-center py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Navigation Sections */}
+      <div className="p-2 space-y-3 border-b border-neutral-200 dark:border-neutral-800 overflow-y-auto shrink-0 max-h-[58vh]">
+        {/* Primary */}
+        <div className="space-y-0.5">
+          {PRIMARY_NAV.map((item) => renderNavButton(item, collapsed))}
+        </div>
+
+        {/* AI Workspaces Accordion */}
+        <div>
+          {!collapsed ? (
+            <button
+              type="button"
+              onClick={() => setWorkspacesOpen((o) => !o)}
+              className="w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
+            >
+              <span className="flex items-center gap-1.5">
+                <Layers className="w-3 h-3" />
+                <span>AI Workspaces</span>
+              </span>
+              {workspacesOpen ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5" />
+              )}
+            </button>
           ) : (
-            <div className="w-7 h-7 rounded-full bg-teal-600/20 text-teal-600 dark:text-teal-300 flex items-center justify-center text-xs font-semibold shrink-0">
-              {(profile?.displayName || firebaseUser.email || 'U').slice(0, 1).toUpperCase()}
+            <div className="border-t border-neutral-200 dark:border-neutral-800 my-1.5" />
+          )}
+          {(workspacesOpen || collapsed) && (
+            <div className="mt-0.5 space-y-0.5">
+              {WORKSPACE_NAV.map((item) => renderNavButton(item, collapsed))}
             </div>
           )}
-          <div className="min-w-0">
-            <div className="text-xs font-medium truncate">
-              {profile?.displayName || firebaseUser.displayName || 'Workspace User'}
+        </div>
+
+        {/* Personal Accordion */}
+        <div>
+          {!collapsed ? (
+            <button
+              type="button"
+              onClick={() => setPersonalOpen((o) => !o)}
+              className="w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
+            >
+              <span>Personal</span>
+              {personalOpen ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5" />
+              )}
+            </button>
+          ) : (
+            <div className="border-t border-neutral-200 dark:border-neutral-800 my-1.5" />
+          )}
+          {(personalOpen || collapsed) && (
+            <div className="mt-0.5 space-y-0.5">
+              {PERSONAL_NAV.map((item) => renderNavButton(item, collapsed))}
             </div>
-            <div className="text-[11px] text-neutral-500 truncate">{profile?.email}</div>
+          )}
+        </div>
+
+        {/* Platform */}
+        <div>
+          {!collapsed ? (
+            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+              Platform
+            </div>
+          ) : (
+            <div className="border-t border-neutral-200 dark:border-neutral-800 my-1.5" />
+          )}
+          <div className="mt-0.5 space-y-0.5">
+            {PLATFORM_NAV.map((item) => renderNavButton(item, collapsed))}
           </div>
         </div>
+      </div>
+
+      {/* Conversation History (Expanded Sidebar Only) */}
+      {!collapsed ? (
+        <>
+          <div className="px-3 pt-2.5 pb-1.5 space-y-2 shrink-0">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-2.5" />
+              <input
+                ref={searchInputRef}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search history (Ctrl+K)"
+                className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-xs outline-none focus:border-teal-500"
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-neutral-500 px-0.5">
+              <span className="font-medium uppercase tracking-wider">
+                {showArchived ? 'Archived' : 'History'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowArchived((s) => !s)}
+                className="inline-flex items-center gap-1 hover:text-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
+              >
+                {showArchived ? (
+                  <>
+                    <BookMarked className="w-3 h-3" /> Active
+                  </>
+                ) : (
+                  <>
+                    <Bookmark className="w-3 h-3" /> Archived
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5">
+            {conversations.length === 0 ? (
+              <div className="text-[11px] text-neutral-500 px-2 py-4 text-center">
+                {searchQuery
+                  ? 'No matching conversations.'
+                  : showArchived
+                    ? 'No archived conversations.'
+                    : 'Start a conversation to build history.'}
+              </div>
+            ) : (
+              conversations.map((conv) => {
+                const isSelected = view === 'chat' && activeConversationId === conv.id;
+                return (
+                  <div
+                    key={conv.id}
+                    className={`group flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                      isSelected
+                        ? 'bg-neutral-200/80 dark:bg-neutral-800 text-neutral-900 dark:text-white'
+                        : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800/60'
+                    }`}
+                  >
+                    {editingConvId === conv.id ? (
+                      <div className="flex items-center gap-1 w-full">
+                        <input
+                          autoFocus
+                          value={editingTitle}
+                          onChange={(e) => setEditingTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void handleRenameSubmit(conv.id);
+                            if (e.key === 'Escape') setEditingConvId(null);
+                          }}
+                          className="flex-1 min-w-0 px-1.5 py-0.5 rounded bg-white dark:bg-[#0D0E12] border border-teal-500 text-xs outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleRenameSubmit(conv.id)}
+                          className="text-teal-500 p-0.5 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveConversationId(conv.id);
+                            setActiveProjectId(conv.projectId);
+                            setView('chat');
+                            setMobileDrawerOpen(false);
+                          }}
+                          className="flex-1 min-w-0 text-left flex items-center gap-1.5 truncate cursor-pointer"
+                        >
+                          {conv.pinned && <Pin className="w-3 h-3 text-teal-500 shrink-0" />}
+                          <span className="truncate">{conv.title}</span>
+                        </button>
+                        <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingConvId(conv.id);
+                              setEditingTitle(conv.title);
+                            }}
+                            title="Rename"
+                            className="p-1 rounded hover:bg-neutral-200 dark:hover:bg-neutral-700 cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleTogglePin(conv)}
+                            title={conv.pinned ? 'Unpin' : 'Pin'}
+                            className="p-1 rounded hover:bg-neutral-200 dark:hover:bg-neutral-700 cursor-pointer"
+                          >
+                            {conv.pinned ? (
+                              <PinOff className="w-3 h-3" />
+                            ) : (
+                              <Pin className="w-3 h-3" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleArchive(conv)}
+                            title={conv.archived ? 'Restore' : 'Archive'}
+                            className="p-1 rounded hover:bg-neutral-200 dark:hover:bg-neutral-700 cursor-pointer"
+                          >
+                            {conv.archived ? (
+                              <ArchiveRestore className="w-3 h-3" />
+                            ) : (
+                              <Archive className="w-3 h-3" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteConversation(conv.id)}
+                            title="Delete"
+                            className="p-1 rounded hover:bg-red-500/15 text-red-500 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="flex-1" />
+      )}
+
+      {/* User Footer */}
+      <div
+        className={`p-3 border-t border-neutral-200 dark:border-neutral-800 flex items-center ${
+          collapsed ? 'justify-center' : 'justify-between gap-2'
+        } shrink-0`}
+      >
+        {!collapsed && (
+          <div className="flex items-center gap-2.5 min-w-0">
+            {profile?.avatarUrl ? (
+              <img
+                src={profile.avatarUrl}
+                alt={profile.displayName || 'User'}
+                className="w-7 h-7 rounded-full object-cover shrink-0"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="w-7 h-7 rounded-full bg-teal-600/20 text-teal-600 dark:text-teal-300 flex items-center justify-center text-xs font-semibold shrink-0">
+                {(profile?.displayName || firebaseUser.email || 'U').slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="text-xs font-medium truncate">
+                {profile?.displayName || firebaseUser.displayName || 'Workspace User'}
+              </div>
+              <div className="text-[11px] text-neutral-500 truncate">{profile?.email}</div>
+            </div>
+          </div>
+        )}
         <button
+          type="button"
           onClick={() => void signOut()}
           title="Sign out"
-          className="p-1.5 rounded-lg text-neutral-500 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 shrink-0"
+          className="p-1.5 rounded-lg text-neutral-500 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 shrink-0 cursor-pointer"
         >
           <LogOut className="w-4 h-4" />
         </button>
@@ -562,18 +714,20 @@ const WorkspaceShell: React.FC = () => {
   );
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-neutral-50 dark:bg-[#0D0E12] text-neutral-900 dark:text-neutral-100">
-      {/* Desktop Sidebar */}
-      {sidebarOpen && (
-        <aside className="hidden md:block w-[264px] shrink-0 h-full">
-          {renderSidebarContent()}
-        </aside>
-      )}
+    <div className="h-screen w-screen overflow-hidden flex bg-[#F8F8F7] dark:bg-[#0D0E12] text-neutral-900 dark:text-neutral-100">
+      {/* Desktop Collapsible Sidebar (Expanded w-[268px] / Icon Rail w-16) */}
+      <aside
+        className={`hidden md:block shrink-0 h-full transition-[width] duration-200 ${
+          sidebarExpanded ? 'w-[268px]' : 'w-16'
+        }`}
+      >
+        {renderSidebarContent(!sidebarExpanded)}
+      </aside>
 
       {/* Mobile Drawer */}
       {mobileDrawerOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex">
-          <div className="w-[272px] h-full shadow-2xl">{renderSidebarContent()}</div>
+          <div className="w-[276px] h-full shadow-2xl">{renderSidebarContent(false)}</div>
           <div
             className="flex-1 bg-black/50 backdrop-blur-xs"
             onClick={() => setMobileDrawerOpen(false)}
@@ -583,20 +737,30 @@ const WorkspaceShell: React.FC = () => {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col h-full">
-        <header className="h-14 px-4 border-b border-neutral-200 dark:border-neutral-800 bg-white/80 dark:bg-[#14151A]/80 backdrop-blur flex items-center justify-between gap-3 shrink-0">
+        <header className="h-14 px-4 border-b border-neutral-200 dark:border-neutral-800 bg-white/85 dark:bg-[#14151A]/85 backdrop-blur flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
+              type="button"
               onClick={() => {
                 if (window.innerWidth < 768) {
                   setMobileDrawerOpen((o) => !o);
                 } else {
-                  setSidebarOpen((o) => !o);
+                  setSidebarExpanded((o) => !o);
                 }
               }}
-              aria-label="Toggle navigation"
-              className="p-2 rounded-lg text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 shrink-0"
+              aria-label="Toggle navigation sidebar"
+              className="p-2 rounded-lg text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 shrink-0 cursor-pointer"
             >
-              {mobileDrawerOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              <span className="md:hidden">
+                {mobileDrawerOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              </span>
+              <span className="hidden md:inline">
+                {sidebarExpanded ? (
+                  <PanelLeftClose className="w-4 h-4" />
+                ) : (
+                  <PanelLeftOpen className="w-4 h-4" />
+                )}
+              </span>
             </button>
             <div className="flex items-center gap-2 min-w-0">
               <activeNav.icon className="w-4 h-4 text-teal-500 shrink-0" />
@@ -608,9 +772,10 @@ const WorkspaceShell: React.FC = () => {
 
           <div className="flex items-center gap-2 shrink-0">
             <button
+              type="button"
               onClick={() => void toggleTheme()}
               title="Toggle Dark / Light Theme"
-              className="p-2 rounded-lg border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 shrink-0"
+              className="p-2 rounded-lg border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 shrink-0 cursor-pointer"
             >
               {profile?.theme === 'light' ? (
                 <Moon className="w-4 h-4" />
@@ -619,11 +784,12 @@ const WorkspaceShell: React.FC = () => {
               )}
             </button>
             <button
+              type="button"
               onClick={() => startNewChat(null)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              New Chat
+              <span>New Chat</span>
             </button>
           </div>
         </header>
@@ -654,8 +820,21 @@ const WorkspaceShell: React.FC = () => {
               />
             )}
             {view === 'memory' && <MemoryView />}
+            {view === 'saved' && (
+              <SavedItemsView
+                onOpenConversation={(convId) => {
+                  setActiveConversationId(convId);
+                  setView('chat');
+                }}
+                onNavigate={(nextView) => setView(nextView)}
+              />
+            )}
             {view === 'explore' && (
-              <ExploreModelsView onTryModel={(modelId) => void handleTryModel(modelId)} />
+              <ExploreModelsView
+                focusSection={exploreFocus}
+                onTryModel={(modelId) => void handleTryModel(modelId)}
+                onNavigate={(nextView) => setView(nextView)}
+              />
             )}
             {view === 'usage-evals' && <UsageAndEvalsView />}
             {view === 'settings' && <SettingsView />}

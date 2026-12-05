@@ -279,25 +279,25 @@ export const DocsAndDataView: React.FC = () => {
                 onClick={() => setTab('docs')}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                   tab === 'docs'
-                    ? 'bg-white dark:bg-[#0C0D10] text-neutral-900 dark:text-white shadow-sm'
+                    ? 'bg-white dark:bg-[#0D0E12] text-neutral-900 dark:text-white shadow-sm'
                     : 'text-neutral-600 dark:text-neutral-400'
                 }`}
               >
-                Documents & Q&A
+                Documents &amp; Q&amp;A
               </button>
               <button
                 type="button"
                 onClick={() => setTab('data')}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                   tab === 'data'
-                    ? 'bg-white dark:bg-[#0C0D10] text-neutral-900 dark:text-white shadow-sm'
+                    ? 'bg-white dark:bg-[#0D0E12] text-neutral-900 dark:text-white shadow-sm'
                     : 'text-neutral-600 dark:text-neutral-400'
                 }`}
               >
-                Data Lab & Charts
+                Data Lab &amp; Charts
               </button>
             </div>
-            <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0">
+            <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0">
               <Upload className="w-4 h-4" />
               <span>{uploading ? 'Extracting...' : 'Upload Files'}</span>
               <input
@@ -349,7 +349,7 @@ export const DocsAndDataView: React.FC = () => {
                             onClick={() => inspectFile(f.id)}
                             className="text-left min-w-0 cursor-pointer"
                           >
-                            <div className="text-xs font-medium truncate hover:text-[#D4B483]">
+                            <div className="text-xs font-medium truncate hover:text-teal-500">
                               {f.originalName}
                             </div>
                             <div className="text-[11px] text-neutral-500 tabular-nums">
@@ -365,7 +365,7 @@ export const DocsAndDataView: React.FC = () => {
                                 setTab('data');
                                 void loadDatasetProfile(f.id);
                               }}
-                              className="p-1.5 text-neutral-500 hover:text-[#D4B483] cursor-pointer"
+                              className="p-1.5 text-neutral-500 hover:text-teal-500 cursor-pointer"
                               title="Analyze in Data Lab"
                             >
                               <BarChart3 className="w-3.5 h-3.5" />
@@ -397,7 +397,7 @@ export const DocsAndDataView: React.FC = () => {
                 className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] space-y-3"
               >
                 <div className="flex items-center justify-between">
-                  <h2 className="font-display text-sm font-semibold">Multi-Document Q&A</h2>
+                  <h2 className="font-display text-sm font-semibold">Multi-Document Q&amp;A</h2>
                   <span className="text-xs text-neutral-500">{qaIds.length} files selected</span>
                 </div>
                 <div className="flex gap-2">
@@ -406,12 +406,12 @@ export const DocsAndDataView: React.FC = () => {
                     value={qaQuestion}
                     onChange={(e) => setQaQuestion(e.target.value)}
                     placeholder="Ask across selected documents (check boxes on the left)..."
-                    className="flex-1 px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] text-xs"
+                    className="flex-1 px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-xs"
                   />
                   <button
                     type="submit"
                     disabled={asking || qaIds.length === 0 || !qaQuestion.trim()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{asking ? 'Searching...' : 'Ask Docs'}</span>
@@ -423,7 +423,7 @@ export const DocsAndDataView: React.FC = () => {
                     {qaSources.length > 0 && (
                       <div className="text-[11px] text-neutral-500">
                         Attributed chunks:{' '}
-                        {qaSources.map((s, i) => `${s.fileName} (#${s.chunkIndex + 1})`).join(', ')}
+                        {qaSources.map((s) => `${s.fileName} (#${s.chunkIndex + 1})`).join(', ')}
                       </div>
                     )}
                   </div>
@@ -434,12 +434,12 @@ export const DocsAndDataView: React.FC = () => {
                 <div className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-[#D4B483]" />
+                      <FileText className="w-4 h-4 text-teal-500" />
                       <span className="text-sm font-semibold">{selectedFile.originalName}</span>
                     </div>
                     <span className="text-xs text-neutral-500">{selectedFile.mimeType}</span>
                   </div>
-                  <pre className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0C0D10] border border-neutral-200 dark:border-neutral-800 text-xs font-mono max-h-80 overflow-auto whitespace-pre-wrap">
+                  <pre className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0D0E12] border border-neutral-200 dark:border-neutral-800 text-xs font-mono max-h-80 overflow-auto whitespace-pre-wrap">
                     {(selectedFile.extractedText || '').slice(0, 8000) || 'Binary / empty text preview.'}
                   </pre>
                 </div>
@@ -450,11 +450,11 @@ export const DocsAndDataView: React.FC = () => {
           <div className="space-y-5">
             <div className="p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <FileSpreadsheet className="w-5 h-5 text-[#D4B483]" />
+                <FileSpreadsheet className="w-5 h-5 text-teal-500" />
                 <select
                   value={profileData?.fileId ?? ''}
                   onChange={(e) => e.target.value && void loadDatasetProfile(Number(e.target.value))}
-                  className="px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+                  className="px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
                 >
                   <option value="">Select CSV or XLSX dataset...</option>
                   {files
@@ -569,7 +569,7 @@ export const DocsAndDataView: React.FC = () => {
                             <XAxis dataKey={xKey} tick={{ fontSize: 11 }} />
                             <YAxis tick={{ fontSize: 11 }} />
                             <Tooltip />
-                            <Bar dataKey={yKey} fill="#D4B483" radius={[4, 4, 0, 0]} />
+                            <Bar dataKey={yKey} fill="#14B8A6" radius={[4, 4, 0, 0]} />
                           </BarChart>
                         ) : (
                           <LineChart data={chartRows}>
@@ -577,7 +577,7 @@ export const DocsAndDataView: React.FC = () => {
                             <XAxis dataKey={xKey} tick={{ fontSize: 11 }} />
                             <YAxis tick={{ fontSize: 11 }} />
                             <Tooltip />
-                            <Line type="monotone" dataKey={yKey} stroke="#D4B483" strokeWidth={2} />
+                            <Line type="monotone" dataKey={yKey} stroke="#14B8A6" strokeWidth={2} />
                           </LineChart>
                         )}
                       </ResponsiveContainer>
@@ -600,7 +600,7 @@ export const DocsAndDataView: React.FC = () => {
                     <select
                       value={dataLanguage}
                       onChange={(e) => setDataLanguage(e.target.value as 'python' | 'sql')}
-                      className="px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10]"
+                      className="px-3 py-2 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
                     >
                       <option value="python">Python (pandas)</option>
                       <option value="sql">SQL Query</option>
@@ -610,12 +610,12 @@ export const DocsAndDataView: React.FC = () => {
                       value={dataQuestion}
                       onChange={(e) => setDataQuestion(e.target.value)}
                       placeholder="Ask for aggregations, outlier detection, or cohort breakdown..."
-                      className="flex-1 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] text-xs"
+                      className="flex-1 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-xs"
                     />
                     <button
                       type="submit"
                       disabled={analyzingData || !dataQuestion.trim()}
-                      className="px-4 py-2 rounded-lg bg-[#14151A] text-white dark:bg-[#D4B483] dark:text-[#0C0D10] text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                      className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
                     >
                       {analyzingData ? 'Analyzing...' : 'Analyze Dataset'}
                     </button>
@@ -627,7 +627,7 @@ export const DocsAndDataView: React.FC = () => {
                     </pre>
                   )}
                   {sandboxOutput && (
-                    <pre className="p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0C0D10] text-xs font-mono overflow-x-auto">
+                    <pre className="p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-xs font-mono overflow-x-auto">
                       {sandboxOutput}
                     </pre>
                   )}

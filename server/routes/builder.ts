@@ -121,7 +121,7 @@ export async function compileVirtualWorkspace(files: Record<string, string>): Pr
   }
 
   const virtualPlugin: esbuild.Plugin = {
-    name: 'sub-ai-virtual-fs',
+    name: 'nexus-ai-virtual-fs',
     setup(build) {
       build.onResolve({ filter: /.*/ }, (args) => {
         if (args.path === virtualEntry) {
@@ -523,7 +523,7 @@ router.get('/builder/:id/download', requireAuth, async (req: AuthRequest, res) =
     }
 
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="sub-ai-app-${proj.id}.zip"`);
+    res.setHeader('Content-Disposition', `attachment; filename="nexus-ai-app-${proj.id}.zip"`);
     const zip = new JSZip();
     for (const [fname, content] of Object.entries(proj.filesJson || {})) {
       zip.file(validateVirtualFilePath(fname), content);

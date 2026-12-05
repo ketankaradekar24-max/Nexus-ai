@@ -15,6 +15,12 @@ import {
   validateVirtualFilePath,
 } from '../server/routes/builder.ts';
 import { classifyDomainReliability } from '../server/routes/research.ts';
+import {
+  classifyTaskComplexity,
+  evaluateMathExpression,
+  executeAgentTool,
+  selectRelevantMemories,
+} from '../server/ai/agentEngine.ts';
 
 test('AES-256-GCM encryptSecret / decryptSecret roundtrip masks key hint', () => {
   const original = 'sk-test-1234567890abcdef';
@@ -117,4 +123,73 @@ test('Model registry metadata, token estimation, cost math, and domain reliabili
   assert.equal(classifyDomainReliability('mit.edu'), 'high');
   assert.equal(classifyDomainReliability('reddit.com'), 'unverified');
   assert.equal(classifyDomainReliability('example.com'), 'standard');
+});
+
+test('classifyTaskComplexity routes simple, analytical, and multi-step prompts accurately', () => {
+  const simple = classifyTaskComplexity({ prompt: 'Hello, what time is it in Tokyo?' });
+  assert.equal(simple.complexity, 'simple');
+  assert.equal(simple.recommendedThinking, 'low');
+
+  const analytical = classifyTaskComplexity({ prompt: 'Write a SQL query and TypeScript function to paginate orders.' });
+  assert.equal(analytical.complexity, 'analytical');
+  assert.equal(analytical.recommendedThinking, 'medium');
+
+  const multiStep = classifyTaskComplexity({
+    prompt: 'Audit and refactor this authentication architecture step-by-step and compare security trade-offs.',
+    agentMode: true,
+  });
+  assert.equal(multiStep.complexity, 'multi_step');
+  assert.equal(multiStep.recommendedThinking, 'high');
+});
+
+test('selectRelevantMemories prioritizes project match and lexical relevance within limit', () => {
+  const now = new Date().toISOString();
+  const memories = [
+    { id: 1, content: 'Prefers PostgreSQL with Drizzle ORM', category: 'stack', projectId: 10, updatedAt: now },
+    { id: 2, content: 'Uses dark mode UI styling', category: 'preference', projectId: null, updatedAt: now },
+    { id: 3, content: 'Allergic to peanuts', category: 'personal', projectId: null, updatedAt: now },
+    { id: 4, content: 'PostgreSQL connection pool max 20', category: 'infra', projectId: 10, updatedAt: now },
+  ];
+  const selected = selectRelevantMemories(memories, 'postgresql drizzle pool', 10, 2);
+  assert.equal(selected.length, 2);
+  assert.ok(selected.every((m) => m.projectId === 10));
+});
+
+test('evaluateMathExpression executes safe arithmetic and blocks code injection', () => {
+  const ok = evaluateMathExpression('(148 - 39) + 2 * Math.sqrt(144)');
+  assert.equal(ok.ok, true);
+  assert.equal(ok.value, '133');
+
+  const blockedProcess = evaluateMathExpression('process.exit(1)');
+  assert.equal(blockedProcess.ok, false);
+
+  const blockedGlobal = evaluateMathExpression('globalThis.fetch("https://evil.test")');
+  assert.equal(blockedGlobal.ok, false);
+
+  const blockedProto = evaluateMathExpression('({}).constructor.constructor("return 1")()');
+  assert.equal(blockedProto.ok, false);
+});
+
+test('executeAgentTool validates evaluate_math and verify_js_ts_syntax tools', async () => {
+  const mathRes = await executeAgentTool({
+    userId: 1,
+    name: 'evaluate_math',
+    args: { expression: 'Math.pow(2, 10) - 24' },
+  });
+  assert.equal(mathRes.ok, true);
+  assert.equal(mathRes.result, '1000');
+
+  const validTs = await executeAgentTool({
+    userId: 1,
+    name: 'verify_js_ts_syntax',
+    args: { code: 'export const sum = (a: number, b: number): number => a + b;', loader: 'ts' },
+  });
+  assert.equal(validTs.ok, true);
+
+  const invalidTs = await executeAgentTool({
+    userId: 1,
+    name: 'verify_js_ts_syntax',
+    args: { code: 'export const broken = (a: number => {', loader: 'ts' },
+  });
+  assert.equal(invalidTs.ok, false);
 });
