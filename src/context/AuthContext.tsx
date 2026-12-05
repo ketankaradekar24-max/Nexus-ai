@@ -147,6 +147,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthError(
           `Domain "${window.location.hostname}" is not authorized for Firebase sign-in. Add it in Firebase Console -> Authentication -> Settings -> Authorized domains.`,
         );
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError(
+          'Network request to Firebase Authentication failed. Check your connection, disable any ad-blocker/tracking shield blocking googleapis.com or firebaseapp.com, or open the app in a new tab and try again.',
+        );
       } else {
         setAuthError(err instanceof Error ? err.message : 'Sign-in was cancelled or failed.');
       }
