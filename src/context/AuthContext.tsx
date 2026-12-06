@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
+  GoogleAuthProvider,
   onIdTokenChanged,
+  signInWithCredential,
   signInWithPopup,
   signOut as firebaseSignOut,
   type User,
@@ -17,6 +19,7 @@ interface AuthContextValue {
   signingIn: boolean;
   authError: string | null;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleIdToken: (idToken: string) => Promise<void>;
   signOut: () => Promise<void>;
   getFreshToken: () => Promise<string | null>;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
@@ -159,6 +162,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [signingIn]);
 
+  const signInWithGoogleIdToken = useCallback(async (idToken: string) => {
+    setAuthError(null);
+    setSigningIn(true);
+    try {
+      const credential = GoogleAuthProvider.credential(idToken);
+      await signInWithCredential(auth, credential);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Google credential sign-in failed.');
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
   const signOut = useCallback(async () => {
     await firebaseSignOut(auth);
     tokenRef.current = null;
@@ -184,6 +200,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signingIn,
         authError,
         signInWithGoogle,
+        signInWithGoogleIdToken,
         signOut,
         getFreshToken,
         apiFetch,

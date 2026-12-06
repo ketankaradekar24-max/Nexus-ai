@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Code2,
@@ -12,9 +12,91 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { googleOAuthClientId } from '../lib/firebase';
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (cfg: {
+            client_id: string;
+            callback: (resp: { credential?: string }) => void;
+            auto_select?: boolean;
+          }) => void;
+          renderButton: (
+            el: HTMLElement,
+            opts: { theme?: string; size?: string; text?: string; shape?: string },
+          ) => void;
+        };
+      };
+    };
+  }
+}
 
 export const AuthGate: React.FC = () => {
-  const { signInWithGoogle, signingIn, authError } = useAuth();
+  const { signInWithGoogle, signInWithGoogleIdToken, signingIn, authError } = useAuth();
+  const gsiBtnRef = useRef<HTMLDivElement | null>(null);
+  const [gsiReady, setGsiReady] = useState(false);
+
+  useEffect(() => {
+    if (!googleOAuthClientId || typeof window === 'undefined') return;
+    let cancelled = false;
+
+    const initGsi = () => {
+      if (cancelled || !window.google?.accounts?.id || !gsiBtnRef.current) return;
+      try {
+        window.google.accounts.id.initialize({
+          client_id: googleOAuthClientId,
+          callback: (resp) => {
+            if (resp.credential) {
+              void signInWithGoogleIdToken(resp.credential);
+            }
+          },
+          auto_select: false,
+        });
+        gsiBtnRef.current.innerHTML = '';
+        window.google.accounts.id.renderButton(gsiBtnRef.current, {
+          theme: 'outline',
+          size: 'large',
+          text: 'signin_with',
+          shape: 'rectangular',
+        });
+        setGsiReady(true);
+      } catch {
+        // Fallback to standard signInWithPopup button
+      }
+    };
+
+    if (window.google?.accounts?.id) {
+      initGsi();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]',
+    );
+    if (existingScript) {
+      existingScript.addEventListener('load', initGsi);
+      return () => {
+        cancelled = true;
+        existingScript.removeEventListener('load', initGsi);
+      };
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = initGsi;
+    document.head.appendChild(script);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [signInWithGoogleIdToken]);
 
   const pillars = [
     {
@@ -78,7 +160,7 @@ export const AuthGate: React.FC = () => {
             NEXUS AI brings together streaming multi-provider chat, autonomous tool calling, grounded web research, studio image generation, document analysis, live voice, and an isolated application builder backed by PostgreSQL persistence.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-4">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={signInWithGoogle}
@@ -92,10 +174,26 @@ export const AuthGate: React.FC = () => {
               )}
               <span>{signingIn ? 'Opening Google Sign-In...' : 'Continue with Google'}</span>
             </button>
-            <div className="inline-flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-              <ShieldCheck className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-              <span>Encrypted BYOK key vault · Per-user isolated workspace</span>
-            </div>
+            <div
+              ref={gsiBtnRef}
+              className={gsiReady ? 'inline-flex items-center' : 'hidden'}
+              aria-label="Google Identity Sign-In"
+            />
+            <a
+              href={typeof window !== 'undefined' ? window.location.href : '/'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800/70 text-xs font-medium text-neutral-700 dark:text-neutral-200 whitespace-nowrap shrink-0"
+              title="If an embedded browser frame blocks sign-in popups, open NEXUS AI in a standalone tab"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+              <span>Open in new tab</span>
+            </a>
+          </div>
+
+          <div className="mt-3 inline-flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+            <ShieldCheck className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+            <span>Encrypted BYOK key vault · Per-user isolated workspace</span>
           </div>
 
           {authError && (

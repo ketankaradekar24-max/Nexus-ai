@@ -32,13 +32,14 @@ router.post('/voice/transcribe', requireAuth, async (req: AuthRequest, res) => {
       ? `Transcribe this audio accurately (hint language: ${parsed.data.languageHint}). Return only the transcript.`
       : 'Transcribe this audio accurately. Return only the transcript.';
 
+    const cleanMime = parsed.data.mimeType.split(';')[0].trim() || 'audio/webm';
     const response = await ai.models.generateContent({
       model: 'gemini-3.5-transcribe',
       contents: {
         parts: [
           {
             inlineData: {
-              mimeType: parsed.data.mimeType,
+              mimeType: cleanMime,
               data: parsed.data.base64Audio,
             },
           },

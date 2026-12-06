@@ -427,6 +427,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       setRecordingMic(false);
       return;
     }
+    setErrorMsg(null);
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setErrorMsg(
+        'Microphone capture is unavailable in this browser frame. Open NEXUS AI in a new tab over HTTPS to use voice dictation.',
+      );
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
@@ -436,7 +443,10 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       };
       recorder.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const rawMime = recorder.mimeType || 'audio/webm';
+        const cleanMime = rawMime.split(';')[0].trim() || 'audio/webm';
+        const blob = new Blob(audioChunksRef.current, { type: rawMime });
+        if (blob.size < 256) return;
         const buf = await blob.arrayBuffer();
         const bytes = new Uint8Array(buf);
         let bin = '';
@@ -444,20 +454,35 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         const b64 = btoa(bin);
         const res = await apiFetch('/api/voice/transcribe', {
           method: 'POST',
-          body: JSON.stringify({ mimeType: blob.type || 'audio/webm', base64Audio: b64 }),
+          body: JSON.stringify({ mimeType: cleanMime, base64Audio: b64 }),
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.transcript) {
-            setInput((prev) => (prev ? `${prev} ${data.transcript}` : data.transcript));
-          }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setErrorMsg(data.error || 'Voice transcription failed.');
+          return;
+        }
+        if (data.transcript) {
+          setInput((prev) => (prev ? `${prev} ${data.transcript}` : data.transcript));
         }
       };
       mediaRecorderRef.current = recorder;
       recorder.start();
       setRecordingMic(true);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Microphone permission denied.');
+      const name =
+        typeof err === 'object' && err !== null && 'name' in err
+          ? String((err as { name?: unknown }).name || '')
+          : '';
+      const msg = err instanceof Error ? err.message : String(err || '');
+      if (name === 'NotAllowedError' || /permission denied/i.test(msg)) {
+        setErrorMsg(
+          'Microphone permission denied. Allow microphone access in your browser site settings (address bar icon) or open NEXUS AI in a new tab.',
+        );
+      } else if (name === 'NotFoundError') {
+        setErrorMsg('No microphone device was detected on your system.');
+      } else {
+        setErrorMsg(msg || 'Unable to access microphone.');
+      }
     }
   };
 
@@ -1017,7 +1042,18 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             <div className="p-3.5 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <span>{errorMsg}</span>
               <div className="flex items-center gap-2 shrink-0">
-                {activeMessages.length > 0 && !streaming && (
+                {/microphone|permission/i.test(errorMsg) && typeof window !== 'undefined' && (
+                  <a
+                    href={window.location.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-teal-600 hover:bg-teal-500 text-white font-medium whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Open in new tab</span>
+                  </a>
+                )}
+                {activeMessages.length > 0 && !streaming && !/microphone|permission/i.test(errorMsg) && (
                   <button
                     type="button"
                     onClick={() => handleRetryLastTurn()}

@@ -29,8 +29,9 @@ async function startServer() {
       contentSecurityPolicy: false,
       frameguard: false,
       crossOriginEmbedderPolicy: false,
-      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+      crossOriginOpenerPolicy: false,
       crossOriginResourcePolicy: false,
+      originAgentCluster: false,
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
   );

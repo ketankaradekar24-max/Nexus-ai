@@ -91,6 +91,11 @@ export const VoiceStudioView: React.FC = () => {
     try {
       const token = await getFreshToken();
       if (!token) throw new Error('Sign in required for Live Voice.');
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        throw new Error(
+          'Microphone capture is unavailable in this frame. Open NEXUS AI in a new tab over HTTPS to use Live Voice.',
+        );
+      }
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
@@ -158,7 +163,18 @@ export const VoiceStudioView: React.FC = () => {
         setConnecting(false);
       };
     } catch (err) {
-      setLiveError(err instanceof Error ? err.message : 'Unable to start microphone session.');
+      const name =
+        typeof err === 'object' && err !== null && 'name' in err
+          ? String((err as { name?: unknown }).name || '')
+          : '';
+      const msg = err instanceof Error ? err.message : String(err || '');
+      if (name === 'NotAllowedError' || /permission denied/i.test(msg)) {
+        setLiveError(
+          'Microphone permission denied. Allow microphone access in your browser site settings or open NEXUS AI in a new browser tab.',
+        );
+      } else {
+        setLiveError(msg || 'Unable to start microphone session.');
+      }
       stopLiveSession();
     }
   };
@@ -173,10 +189,11 @@ export const VoiceStudioView: React.FC = () => {
       const bytes = new Uint8Array(buf);
       let bin = '';
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      const cleanMime = (file.type || 'audio/mp3').split(';')[0].trim() || 'audio/mp3';
       const res = await apiFetch('/api/voice/transcribe', {
         method: 'POST',
         body: JSON.stringify({
-          mimeType: file.type || 'audio/mp3',
+          mimeType: cleanMime,
           base64Audio: btoa(bin),
         }),
       });
