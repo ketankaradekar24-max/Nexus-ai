@@ -104,6 +104,18 @@ router.get('/capabilities', requireAuth, async (req: AuthRequest, res) => {
         status: 'available',
         detail: 'Server esbuild static checks + isolated browser Web Worker JS/TS execution active.',
       },
+      {
+        id: 'orchestrator',
+        label: 'Autonomous Agent Orchestrator',
+        status: hasAnyLlm ? 'available' : 'setup_required',
+        detail: 'Multi-agent DAG planning, parallel execution, HITL approvals, checkpoints, and Verification Agent active.',
+      },
+      {
+        id: 'challenges',
+        label: 'Hackathon Challenge Lab',
+        status: hasAnyLlm ? 'available' : 'setup_required',
+        detail: 'Structured problem/constraint ingestion, verification reports, trace export, and clean source ZIP export.',
+      },
     ];
 
     res.json({ capabilities, providers: status });

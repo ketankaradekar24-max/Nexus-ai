@@ -24,6 +24,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Timer,
+  Upload,
   Volume2,
   Wrench,
   X,
@@ -75,7 +76,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   onSelectConversation,
   onConversationsChanged,
 }) => {
-  const { apiFetch, models, profile } = useAuth();
+  const { apiFetch, getFreshToken, models, profile } = useAuth();
 
   const [conv, setConv] = useState<ConversationItem | null>(null);
   const [allMessages, setAllMessages] = useState<ChatMessage[]>([]);
@@ -111,6 +112,11 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     Array<{ name: string; mimeType: string; base64Data: string }>
   >([]);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [chatUploadProgress, setChatUploadProgress] = useState<number | null>(null);
+  const [chatUploadingName, setChatUploadingName] = useState('');
+  const uploadXhrRef = useRef<XMLHttpRequest | null>(null);
+  const [overflowNotice, setOverflowNotice] = useState<string | null>(null);
   const [recordingMic, setRecordingMic] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -122,6 +128,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const fileUploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeModelSpec = useMemo(
     () => models.find((m) => m.id === selectedModel),
@@ -178,6 +185,118 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     if (res.ok) {
       const data = await res.json();
       setLibraryFiles(data.files || []);
+    }
+  };
+
+  const contextMetrics = useMemo(() => {
+    const windowLimit = activeModelSpec?.contextWindow || 128000;
+    const historyChars = activeMessages
+      .slice(-12)
+      .reduce((acc, m) => acc + (m.content?.length || 0), 0);
+    const attachedChars = selectedFileIds.reduce((acc, id) => {
+      const f = libraryFiles.find((x) => x.id === id);
+      return acc + (f ? Math.min(200000, f.chunkCount * 1600) : 0);
+    }, 0);
+    const totalChars =
+      historyChars + attachedChars + input.length + systemPrompt.length + summaryText.length;
+    const estimatedTokens = Math.max(0, Math.ceil(totalChars / 4));
+    const percent = Math.min(100, (estimatedTokens / windowLimit) * 100);
+    return {
+      estimatedTokens,
+      windowLimit,
+      percent,
+      needsOverflowSplit: percent >= 70,
+    };
+  }, [activeMessages, activeModelSpec?.contextWindow, input.length, libraryFiles, selectedFileIds, summaryText.length, systemPrompt.length]);
+
+  const uploadFilesDirectlyToChat = async (fileList: FileList | File[]) => {
+    const filesArr = Array.from(fileList);
+    if (filesArr.length === 0) return;
+
+    const imageFiles = filesArr.filter((f) => f.type.startsWith('image/'));
+    const docFiles = filesArr.filter((f) => !f.type.startsWith('image/'));
+
+    for (const img of imageFiles.slice(0, 3)) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result || '');
+        const base64 = res.split(',')[1] || '';
+        setInlineImages((prev) => [
+          ...prev.slice(0, 2),
+          { name: img.name, mimeType: img.type || 'image/png', base64Data: base64 },
+        ]);
+      };
+      reader.readAsDataURL(img);
+    }
+
+    if (docFiles.length === 0) return;
+
+    setErrorMsg(null);
+    setChatUploadProgress(0);
+    setChatUploadingName(
+      docFiles.length === 1 ? docFiles[0].name : `${docFiles.length} documents`,
+    );
+
+    try {
+      const token = await getFreshToken();
+      const fd = new FormData();
+      if (conv?.projectId ?? projectId) {
+        fd.append('projectId', String(conv?.projectId ?? projectId));
+      }
+      for (const f of docFiles.slice(0, 6)) {
+        fd.append('files', f);
+      }
+
+      const uploaded = await new Promise<{ files: UploadedFileItem[] }>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        uploadXhrRef.current = xhr;
+        xhr.open('POST', '/api/files');
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            setChatUploadProgress(Math.round((ev.loaded / ev.total) * 100));
+          }
+        };
+        xhr.onload = () => {
+          try {
+            const parsed = JSON.parse(xhr.responseText || '{}');
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve(parsed);
+            } else {
+              reject(new Error(parsed.error || `Upload failed (${xhr.status})`));
+            }
+          } catch {
+            reject(new Error(`Upload failed (${xhr.status})`));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Network error while uploading file.'));
+        xhr.onabort = () => reject(new Error('Upload cancelled.'));
+        xhr.send(fd);
+      });
+
+      const newFiles = uploaded.files || [];
+      if (newFiles.length > 0) {
+        setLibraryFiles((prev) => [...newFiles, ...prev]);
+        setSelectedFileIds((prev) => [
+          ...prev,
+          ...newFiles.map((f) => f.id).filter((id) => !prev.includes(id)),
+        ]);
+        const ocrPending = newFiles.find((f) => f.previewJson?.status === 'ocr_unavailable');
+        if (ocrPending) {
+          setErrorMsg(
+            `${ocrPending.originalName} appears to be a scanned/image PDF with sparse selectable text and OCR could not run (${ocrPending.previewJson?.error || 'check GEMINI_API_KEY'}).`,
+          );
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'File upload failed.';
+      if (msg !== 'Upload cancelled.') {
+        setErrorMsg(msg);
+      }
+    } finally {
+      uploadXhrRef.current = null;
+      setChatUploadProgress(null);
+      setChatUploadingName('');
     }
   };
 
@@ -250,6 +369,14 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             resolvedConvId = parsed.conversationId;
             if (!conversationId && resolvedConvId) {
               onSelectConversation(resolvedConvId);
+            }
+          } else if (eventName === 'context_status') {
+            if (parsed.overflowHandled) {
+              setOverflowNotice(
+                `Large context (${Number(parsed.estimatedTokens || 0).toLocaleString()} tokens) routed through multi-section chunk synthesis without truncation.`,
+              );
+            } else {
+              setOverflowNotice(null);
             }
           } else if (eventName === 'user_message') {
             setAllMessages((prev) => [...prev, parsed.message]);
@@ -1092,8 +1219,68 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       </div>
 
       {/* Composer */}
-      <div className="px-4 sm:px-6 pb-4 pt-2 border-t border-neutral-200 dark:border-neutral-800/80 bg-white dark:bg-[#0D0E12]">
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragActive(true);
+        }}
+        onDragLeave={() => setDragActive(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragActive(false);
+          if (e.dataTransfer.files?.length) {
+            void uploadFilesDirectlyToChat(e.dataTransfer.files);
+          }
+        }}
+        className={`px-4 sm:px-6 pb-4 pt-2 border-t transition-colors bg-white dark:bg-[#0D0E12] ${
+          dragActive
+            ? 'border-teal-500 bg-teal-500/5'
+            : 'border-neutral-200 dark:border-neutral-800/80'
+        }`}
+      >
         <form onSubmit={handleSend} className="max-w-3xl mx-auto">
+          {chatUploadProgress !== null && (
+            <div className="mb-2 px-3 py-2 rounded-xl border border-teal-500/30 bg-teal-500/10 flex items-center justify-between gap-3 text-xs">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="truncate font-medium text-teal-700 dark:text-teal-300">
+                    Uploading &amp; extracting {chatUploadingName}...
+                  </span>
+                  <span className="font-mono tabular-nums text-teal-600 dark:text-teal-400">
+                    {chatUploadProgress}%
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-teal-950/20 dark:bg-neutral-800 overflow-hidden">
+                  <div
+                    className="h-full bg-teal-500 transition-all"
+                    style={{ width: `${chatUploadProgress}%` }}
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => uploadXhrRef.current?.abort()}
+                className="px-2 py-1 rounded border border-red-500/30 text-red-500 hover:bg-red-500/10 cursor-pointer shrink-0"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+
+          {overflowNotice && (
+            <div className="mb-2 px-3 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300 flex items-center justify-between gap-2">
+              <span>{overflowNotice}</span>
+              <button
+                type="button"
+                onClick={() => setOverflowNotice(null)}
+                className="cursor-pointer"
+                aria-label="Dismiss overflow notice"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
           {(selectedFileIds.length > 0 || inlineImages.length > 0) && (
             <div className="flex flex-wrap gap-2 mb-2">
               {selectedFileIds.map((id) => {
@@ -1103,8 +1290,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     key={id}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-neutral-200 dark:border-neutral-800 text-xs"
                   >
-                    <FileText className="w-3.5 h-3.5" />
+                    <FileText className="w-3.5 h-3.5 text-teal-500" />
                     <span>{f?.originalName || `File #${id}`}</span>
+                    {f?.previewJson?.pages ? (
+                      <span className="text-[10px] text-neutral-500 tabular-nums">
+                        ({f.previewJson.pages}p)
+                      </span>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => setSelectedFileIds((p) => p.filter((x) => x !== id))}
@@ -1137,18 +1329,28 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           {showAttachMenu && (
             <div className="mb-2 p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#14151A] text-xs">
               <div className="flex items-center justify-between mb-2">
-                <span className="font-medium">Attach from Document Library</span>
-                <button
-                  type="button"
-                  onClick={() => setShowAttachMenu(false)}
-                  className="text-neutral-500 cursor-pointer"
-                >
-                  Close
-                </button>
+                <span className="font-medium">Attach Document or Upload New (PDF, DOCX, CSV, XLSX, Code)</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileUploadInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-teal-600 hover:bg-teal-500 text-white font-medium cursor-pointer"
+                  >
+                    <Upload className="w-3 h-3" />
+                    <span>Upload File</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAttachMenu(false)}
+                    className="text-neutral-500 cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
               {libraryFiles.length === 0 ? (
                 <p className="text-neutral-500">
-                  No uploaded documents yet. Upload files in the Docs &amp; Data workspace.
+                  No uploaded documents yet. Drag &amp; drop a PDF/file onto the chat box or click Upload File above.
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto">
@@ -1178,7 +1380,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             </div>
           )}
 
-          <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#14151A] p-2.5 focus-within:border-teal-500/70 transition-colors">
+          <div
+            className={`rounded-2xl border p-2.5 transition-colors bg-neutral-50 dark:bg-[#14151A] ${
+              dragActive
+                ? 'border-teal-500 ring-1 ring-teal-500'
+                : 'border-neutral-200 dark:border-neutral-800 focus-within:border-teal-500/70'
+            }`}
+          >
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -1189,10 +1397,14 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 }
               }}
               rows={2}
-              placeholder="Ask NEXUS AI anything... (Enter to send, Shift+Enter for new line)"
+              placeholder={
+                dragActive
+                  ? 'Drop PDF, DOCX, CSV, XLSX, or image here to attach...'
+                  : 'Ask NEXUS AI anything, paste long logs, or drop a PDF... (Enter to send, Shift+Enter for new line)'
+              }
               className="w-full resize-none bg-transparent px-2 py-1 text-sm focus:outline-none"
             />
-            <div className="flex items-center justify-between pt-2 px-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 px-1">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -1201,10 +1413,23 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     setShowAttachMenu((s) => !s);
                   }}
                   className="p-2 rounded-lg text-neutral-500 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/50 dark:hover:bg-neutral-800 cursor-pointer"
-                  title="Attach library document"
+                  title="Attach or upload PDF / document"
                 >
                   <Paperclip className="w-4 h-4" />
                 </button>
+                <input
+                  ref={fileUploadInputRef}
+                  type="file"
+                  multiple
+                  accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.pptx,.json,.ts,.tsx,.js,.py,.sql,image/*"
+                  onChange={(e) => {
+                    if (e.target.files?.length) {
+                      void uploadFilesDirectlyToChat(e.target.files);
+                    }
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
                 <button
                   type="button"
                   onClick={() => imageInputRef.current?.click()}
@@ -1232,6 +1457,17 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 >
                   {recordingMic ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                 </button>
+                <span
+                  className={`ml-1 text-[11px] font-mono tabular-nums ${
+                    contextMetrics.needsOverflowSplit
+                      ? 'text-amber-500'
+                      : 'text-neutral-400 dark:text-neutral-500'
+                  }`}
+                  title="Estimated prompt + history + attachment context usage. Inputs above 70% trigger automatic multi-section processing without truncation."
+                >
+                  {contextMetrics.estimatedTokens.toLocaleString()} /{' '}
+                  {contextMetrics.windowLimit.toLocaleString()} tok ({contextMetrics.percent.toFixed(1)}%)
+                </span>
               </div>
 
               {streaming ? (

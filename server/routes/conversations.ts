@@ -20,6 +20,11 @@ import {
   type AgentStepEvent,
 } from '../ai/agentEngine.ts';
 import { generateChatStream, generateTextUnary, type ChatTurnInput } from '../ai/adapters.ts';
+import {
+  estimateConversationTokens,
+  getProviderContextBudget,
+  processOversizedPrompt,
+} from '../ai/contextManager.ts';
 import { getModelSpec } from '../ai/registry.ts';
 import { resolveSafePath } from '../utils/security.ts';
 
@@ -378,7 +383,7 @@ export function buildMessageLineage<T extends { id: number; parentId: number | n
 const chatStreamSchema = z.object({
   conversationId: z.number().int().positive().nullable().optional(),
   projectId: z.number().int().positive().nullable().optional(),
-  message: z.string().max(40000),
+  message: z.string().max(2_000_000),
   parentId: z.number().int().positive().nullable().optional(),
   regenerateFromMessageId: z.number().int().positive().nullable().optional(),
   retryUserMessageId: z.number().int().positive().nullable().optional(),
@@ -656,7 +661,7 @@ router.post('/chat/stream', requireAuth, async (req: AuthRequest, res) => {
       });
     }
 
-    // 5. Stream AI generation
+    // 5. Check context budget & stream AI generation (using multi-section overflow handler if needed)
     let accumulatedText = continuePrefix;
     let accumulatedThinking = '';
     const collectedSources: Array<{ title: string; url: string; domain: string }> = [];
@@ -666,39 +671,100 @@ router.post('/chat/stream', requireAuth, async (req: AuthRequest, res) => {
       (m) => m.parentId === parentIdForAssistant,
     ).length;
 
-    const result = await generateChatStream(
-      {
+    const systemInstructionFull = systemParts.join('\n\n');
+    const budget = getProviderContextBudget(modelId);
+    const totalEstimatedTokens = estimateConversationTokens({
+      systemInstruction: systemInstructionFull,
+      historyContents: modelMessages.map((m) => m.content),
+      latestPrompt: latestUserPrompt,
+      attachmentsText: attachmentsForTurn.map((a) => a.extractedText || ''),
+    });
+
+    const isContextOverflow =
+      totalEstimatedTokens > budget.safeInputTokens ||
+      latestUserPrompt.length > budget.maxSectionChars * 2;
+
+    sendEvent('context_status', {
+      estimatedTokens: totalEstimatedTokens,
+      contextWindow: budget.contextWindow,
+      safeInputTokens: budget.safeInputTokens,
+      overflowHandled: isContextOverflow,
+    });
+
+    let result: Awaited<ReturnType<typeof generateChatStream>>;
+
+    if (isContextOverflow && !body.continueMessageId) {
+      const overflowRes = await processOversizedPrompt({
         userId: u.id,
         modelId,
-        messages: modelMessages,
-        systemInstruction: systemParts.join('\n\n'),
-        thinkingLevel: effectiveThinkingLevel,
-        enableWebSearch: Boolean(body.enableWebSearch),
-        agentMode: effectiveAgentMode,
-        feature: 'chat',
+        systemInstruction: systemInstructionFull,
+        userPrompt: latestUserPrompt,
+        historyContext: modelMessages
+          .slice(0, -1)
+          .map((m) => `${m.role}: ${m.content.slice(0, 600)}`)
+          .join('\n'),
+        attachmentsText: attachmentsForTurn
+          .filter((a) => Boolean(a.extractedText))
+          .map((a) => ({ name: a.name || 'document', content: a.extractedText || '' })),
         signal: abortController.signal,
-      },
-      {
-        onDelta: (delta) => {
-          accumulatedText += delta;
-          sendEvent('delta', { text: delta });
-        },
-        onThinking: (thought) => {
-          accumulatedThinking += thought;
-          sendEvent('thinking', { text: thought });
-        },
-        onSource: (src) => {
-          collectedSources.push(src);
-          sendEvent('source', src);
-        },
         onAgentStep: (step) => {
           if (step.status !== 'running') {
             collectedToolCalls.push(step);
           }
           sendEvent('agent_step', step);
         },
-      },
-    );
+        onDelta: (delta) => {
+          accumulatedText += delta;
+          sendEvent('delta', { text: delta });
+        },
+      });
+      result = {
+        text: overflowRes.text,
+        thinkingText: '',
+        sources: [],
+        toolCalls: collectedToolCalls,
+        inputTokens: overflowRes.inputTokens,
+        outputTokens: overflowRes.outputTokens,
+        estimatedCostUsd: overflowRes.estimatedCostUsd,
+        provider: modelSpec?.provider ?? 'gemini',
+        model: modelId,
+        latencyMs: overflowRes.latencyMs,
+      };
+    } else {
+      result = await generateChatStream(
+        {
+          userId: u.id,
+          modelId,
+          messages: modelMessages,
+          systemInstruction: systemInstructionFull,
+          thinkingLevel: effectiveThinkingLevel,
+          enableWebSearch: Boolean(body.enableWebSearch),
+          agentMode: effectiveAgentMode,
+          feature: 'chat',
+          signal: abortController.signal,
+        },
+        {
+          onDelta: (delta) => {
+            accumulatedText += delta;
+            sendEvent('delta', { text: delta });
+          },
+          onThinking: (thought) => {
+            accumulatedThinking += thought;
+            sendEvent('thinking', { text: thought });
+          },
+          onSource: (src) => {
+            collectedSources.push(src);
+            sendEvent('source', src);
+          },
+          onAgentStep: (step) => {
+            if (step.status !== 'running') {
+              collectedToolCalls.push(step);
+            }
+            sendEvent('agent_step', step);
+          },
+        },
+      );
+    }
 
     const wasStopped = abortController.signal.aborted;
 

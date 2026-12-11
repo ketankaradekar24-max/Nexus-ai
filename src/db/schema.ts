@@ -335,10 +335,63 @@ export const evalRuns = pgTable(
     totalCases: integer('total_cases').default(0).notNull(),
     passedCases: integer('passed_cases').default(0).notNull(),
     avgLatencyMs: integer('avg_latency_ms').default(0).notNull(),
+    metricsJson: jsonb('metrics_json').$type<Record<string, unknown>>().default({}).notNull(),
     resultsJson: jsonb('results_json').$type<unknown[]>().default([]).notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [index('idx_eval_runs_user').on(table.userId, table.createdAt)],
+);
+
+export const agentRuns = pgTable(
+  'agent_runs',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    projectId: integer('project_id').references(() => projects.id, {
+      onDelete: 'set null',
+    }),
+    mode: text('mode').default('orchestrator').notNull(), // orchestrator | challenge
+    objective: text('objective').notNull(),
+    status: text('status').default('planning').notNull(), // planning | awaiting_approval | running | paused | verifying | completed | failed | cancelled
+    planJson: jsonb('plan_json').$type<Record<string, unknown>>().default({}).notNull(),
+    checkpointsJson: jsonb('checkpoints_json').$type<unknown[]>().default([]).notNull(),
+    routingDecisionsJson: jsonb('routing_decisions_json').$type<unknown[]>().default([]).notNull(),
+    verificationJson: jsonb('verification_json').$type<Record<string, unknown>>().default({}).notNull(),
+    metricsJson: jsonb('metrics_json').$type<Record<string, unknown>>().default({}).notNull(),
+    deliverableMarkdown: text('deliverable_markdown').default('').notNull(),
+    artifactsJson: jsonb('artifacts_json').$type<unknown[]>().default([]).notNull(),
+    traceJson: jsonb('trace_json').$type<unknown[]>().default([]).notNull(),
+    errorMessage: text('error_message').default('').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('idx_agent_runs_user').on(table.userId, table.updatedAt)],
+);
+
+export const challengeSpecs = pgTable(
+  'challenge_specs',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    agentRunId: integer('agent_run_id').references(() => agentRuns.id, {
+      onDelete: 'set null',
+    }),
+    title: text('title').notNull(),
+    problemStatement: text('problem_statement').notNull(),
+    inputFilesJson: jsonb('input_files_json').$type<unknown[]>().default([]).notNull(),
+    expectedOutputFormat: text('expected_output_format').default('').notNull(),
+    constraints: text('constraints').default('').notNull(),
+    evaluationRequirements: text('evaluation_requirements').default('').notNull(),
+    solutionMarkdown: text('solution_markdown').default('').notNull(),
+    validationReportJson: jsonb('validation_report_json').$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('idx_challenge_specs_user').on(table.userId, table.updatedAt)],
 );
 
 export const auditLogs = pgTable(
@@ -367,6 +420,8 @@ export const usersRelations = relations(users, ({ many }) => ({
   images: many(generatedImages),
   researchRuns: many(researchRuns),
   builderProjects: many(builderProjects),
+  agentRuns: many(agentRuns),
+  challengeSpecs: many(challengeSpecs),
   usageLogs: many(usageLogs),
 }));
 

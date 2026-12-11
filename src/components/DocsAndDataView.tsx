@@ -1,14 +1,20 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
+  Check,
   Download,
   FileSpreadsheet,
   FileText,
+  Pencil,
   Play,
+  RefreshCw,
+  ScanText,
   Send,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   Bar,
@@ -68,20 +74,52 @@ function runInIsolatedWorker(
   });
 }
 
+const DOC_ACTIONS: Array<{
+  id:
+    | 'summarize'
+    | 'explain_chapters'
+    | 'extract_tables'
+    | 'generate_mcqs'
+    | 'extract_numbers'
+    | 'compare_pdfs'
+    | 'convert_json_csv';
+  label: string;
+}> = [
+  { id: 'summarize', label: 'Summarize PDF' },
+  { id: 'explain_chapters', label: 'Explain Chapters' },
+  { id: 'extract_tables', label: 'Extract Tables' },
+  { id: 'generate_mcqs', label: 'Generate MCQs' },
+  { id: 'extract_numbers', label: 'Extract Numbers' },
+  { id: 'compare_pdfs', label: 'Compare Selected' },
+  { id: 'convert_json_csv', label: 'Convert JSON / CSV' },
+];
+
 export const DocsAndDataView: React.FC = () => {
-  const { apiFetch } = useAuth();
+  const { apiFetch, getFreshToken } = useAuth();
   const [tab, setTab] = useState<'docs' | 'data'>('docs');
   const [files, setFiles] = useState<UploadedFileItem[]>([]);
   const [selectedFile, setSelectedFile] = useState<UploadedFileItem | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [uploadingLabel, setUploadingLabel] = useState('');
+  const [dragActive, setDragActive] = useState(false);
+  const uploadXhrRef = useRef<XMLHttpRequest | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Multi-Doc Q&A
+  // Rename & Reprocess
+  const [renamingId, setRenamingId] = useState<number | null>(null);
+  const [renameText, setRenameText] = useState('');
+  const [reprocessingId, setReprocessingId] = useState<number | null>(null);
+
+  // Multi-Doc Q&A & Document Actions
   const [qaIds, setQaIds] = useState<number[]>([]);
   const [qaQuestion, setQaQuestion] = useState('');
   const [qaAnswer, setQaAnswer] = useState('');
-  const [qaSources, setQaSources] = useState<Array<{ fileName: string; chunkIndex: number }>>([]);
+  const [qaSources, setQaSources] = useState<
+    Array<{ fileName: string; chunkIndex: number; pageLabel?: string | null }>
+  >([]);
   const [asking, setAsking] = useState(false);
+  const [runningAction, setRunningAction] = useState<string | null>(null);
 
   // Data Lab
   const [profileData, setProfileData] = useState<{
@@ -124,29 +162,73 @@ export const DocsAndDataView: React.FC = () => {
     void loadFiles();
   }, [loadFiles]);
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const list = e.target.files;
-    if (!list || list.length === 0) return;
+  const uploadFiles = async (fileList: FileList | File[]) => {
+    const arr = Array.from(fileList);
+    if (arr.length === 0) return;
+
     setUploading(true);
+    setUploadProgress(0);
+    setUploadingLabel(arr.length === 1 ? arr[0].name : `${arr.length} files`);
     setErrorMsg(null);
+
     try {
+      const token = await getFreshToken();
       const fd = new FormData();
-      for (const f of Array.from(list)) {
+      for (const f of arr.slice(0, 6)) {
         fd.append('files', f);
       }
-      const res = await apiFetch('/api/files', {
-        method: 'POST',
-        body: fd,
+
+      const data = await new Promise<{ files: UploadedFileItem[] }>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        uploadXhrRef.current = xhr;
+        xhr.open('POST', '/api/files');
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            setUploadProgress(Math.round((ev.loaded / ev.total) * 100));
+          }
+        };
+        xhr.onload = () => {
+          try {
+            const parsed = JSON.parse(xhr.responseText || '{}');
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve(parsed);
+            } else {
+              reject(new Error(parsed.error || `Upload failed (${xhr.status})`));
+            }
+          } catch {
+            reject(new Error(`Upload failed (${xhr.status})`));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Network error while uploading files.'));
+        xhr.onabort = () => reject(new Error('Upload cancelled by user.'));
+        xhr.send(fd);
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed.');
+
       await loadFiles();
+      const uploadedList = data.files || [];
+      if (uploadedList.length > 0) {
+        setSelectedFile(uploadedList[0]);
+        setQaIds((prev) => [
+          ...prev,
+          ...uploadedList.map((f) => f.id).filter((id) => !prev.includes(id)),
+        ]);
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
+      uploadXhrRef.current = null;
       setUploading(false);
-      e.target.value = '';
+      setUploadProgress(null);
+      setUploadingLabel('');
     }
+  };
+
+  const handleUploadInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files?.length) {
+      await uploadFiles(e.target.files);
+    }
+    e.target.value = '';
   };
 
   const inspectFile = async (id: number) => {
@@ -154,6 +236,47 @@ export const DocsAndDataView: React.FC = () => {
     if (res.ok) {
       const data = await res.json();
       setSelectedFile(data.file);
+    }
+  };
+
+  const handleRenameFile = async (id: number) => {
+    if (!renameText.trim()) return;
+    setErrorMsg(null);
+    const res = await apiFetch(`/api/files/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ originalName: renameText.trim() }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setErrorMsg(data.error || 'Failed to rename file.');
+      return;
+    }
+    setRenamingId(null);
+    setRenameText('');
+    setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, originalName: data.file.originalName } : f)));
+    if (selectedFile?.id === id) {
+      setSelectedFile(data.file);
+    }
+  };
+
+  const handleReprocess = async (id: number, forceOcr: boolean) => {
+    setReprocessingId(id);
+    setErrorMsg(null);
+    try {
+      const res = await apiFetch(`/api/files/${id}/reprocess`, {
+        method: 'POST',
+        body: JSON.stringify({ forceOcr }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Reprocessing failed.');
+      await loadFiles();
+      if (selectedFile?.id === id) {
+        setSelectedFile(data.file);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Reprocessing failed.');
+    } finally {
+      setReprocessingId(null);
     }
   };
 
@@ -175,6 +298,29 @@ export const DocsAndDataView: React.FC = () => {
       setErrorMsg(err instanceof Error ? err.message : 'Q&A failed.');
     } finally {
       setAsking(false);
+    }
+  };
+
+  const handleDocAction = async (
+    action: (typeof DOC_ACTIONS)[number]['id'],
+  ) => {
+    const targetIds = qaIds.length > 0 ? qaIds : selectedFile ? [selectedFile.id] : [];
+    if (targetIds.length === 0 || runningAction) return;
+    setRunningAction(action);
+    setErrorMsg(null);
+    setQaSources([]);
+    try {
+      const res = await apiFetch('/api/files/action', {
+        method: 'POST',
+        body: JSON.stringify({ fileIds: targetIds, action }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Document analysis failed.');
+      setQaAnswer(data.resultMarkdown || '');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Document analysis failed.');
+    } finally {
+      setRunningAction(null);
     }
   };
 
@@ -267,9 +413,9 @@ export const DocsAndDataView: React.FC = () => {
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-semibold">Documents & Data Intelligence</h1>
+            <h1 className="font-display text-2xl font-semibold">Documents &amp; Data Intelligence</h1>
             <p className="text-xs text-neutral-500 mt-1">
-              Upload PDF, DOCX, XLSX, CSV, PPTX, images, or code for extraction, multi-document Q&A, profiling, and visualization.
+              Upload PDF (digital or scanned OCR), DOCX, DOC, XLSX, XLS, CSV, PPTX, ZIP, images, or code for page-indexed Q&amp;A, table extraction, and profiling.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -299,91 +445,267 @@ export const DocsAndDataView: React.FC = () => {
             </div>
             <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0">
               <Upload className="w-4 h-4" />
-              <span>{uploading ? 'Extracting...' : 'Upload Files'}</span>
+              <span>{uploading ? 'Processing...' : 'Upload Files'}</span>
               <input
                 type="file"
                 multiple
-                accept=".pdf,.docx,.txt,.md,.csv,.xlsx,.pptx,.json,.ts,.tsx,.js,.py,.sql,image/*"
-                onChange={handleUpload}
+                accept=".pdf,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.pptx,.json,.zip,.ts,.tsx,.js,.py,.sql,image/*"
+                onChange={handleUploadInput}
                 className="hidden"
               />
             </label>
           </div>
         </div>
 
+        {/* Drag and Drop Zone + Upload Progress */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragActive(true);
+          }}
+          onDragLeave={() => setDragActive(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragActive(false);
+            if (e.dataTransfer.files?.length) {
+              void uploadFiles(e.dataTransfer.files);
+            }
+          }}
+          className={`p-4 rounded-2xl border border-dashed transition-colors flex flex-wrap items-center justify-between gap-3 ${
+            dragActive
+              ? 'border-teal-500 bg-teal-500/10'
+              : 'border-neutral-300 dark:border-neutral-800 bg-neutral-50/70 dark:bg-[#121318]'
+          }`}
+        >
+          <div className="flex items-center gap-3 text-xs text-neutral-600 dark:text-neutral-400">
+            <Upload className="w-4 h-4 text-teal-500 shrink-0" />
+            <span>
+              Drag &amp; drop up to 6 files (20 MB each) here to extract pages, tables, and OCR text automatically.
+            </span>
+          </div>
+          {uploadProgress !== null && (
+            <div className="flex items-center gap-3 min-w-[240px]">
+              <div className="flex-1">
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="truncate max-w-[150px]">{uploadingLabel}</span>
+                  <span className="font-mono tabular-nums">{uploadProgress}%</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-neutral-200 dark:bg-neutral-800 overflow-hidden">
+                  <div
+                    className="h-full bg-teal-500 transition-all"
+                    style={{ width: `${uploadProgress}%` }}
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => uploadXhrRef.current?.abort()}
+                className="px-2 py-1 rounded text-[11px] border border-red-500/30 text-red-500 hover:bg-red-500/10 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+
         {errorMsg && (
-          <div className="p-3.5 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-500">
-            {errorMsg}
+          <div className="p-3.5 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-600 dark:text-red-400 flex items-center justify-between gap-2">
+            <span>{errorMsg}</span>
+            <button
+              type="button"
+              onClick={() => setErrorMsg(null)}
+              className="p-1 cursor-pointer"
+              aria-label="Dismiss error"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
         {tab === 'docs' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-5 p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] space-y-3">
-              <h2 className="font-display text-sm font-semibold">
-                File Library ({files.length})
-              </h2>
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-sm font-semibold">
+                  File Library ({files.length})
+                </h2>
+                {files.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQaIds(qaIds.length === files.length ? [] : files.map((f) => f.id))
+                    }
+                    className="text-[11px] text-teal-600 dark:text-teal-400 cursor-pointer"
+                  >
+                    {qaIds.length === files.length ? 'Clear selection' : 'Select all'}
+                  </button>
+                )}
+              </div>
+
               {files.length === 0 ? (
                 <p className="text-xs text-neutral-500 py-8 text-center">
-                  No uploaded files yet. Upload a PDF, spreadsheet, document, or source file above.
+                  No uploaded files yet. Drop or upload a PDF, spreadsheet, document, or source archive above.
                 </p>
               ) : (
                 <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
                   {files.map((f) => {
                     const checked = qaIds.includes(f.id);
+                    const meta = f.previewJson || {};
+                    const isPdf = f.originalName.toLowerCase().endsWith('.pdf') || f.mimeType === 'application/pdf';
                     return (
-                      <div key={f.id} className="py-2.5 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              setQaIds((p) =>
-                                checked ? p.filter((x) => x !== f.id) : [...p, f.id],
-                              )
-                            }
-                            aria-label={`Select ${f.originalName} for Q&A`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => inspectFile(f.id)}
-                            className="text-left min-w-0 cursor-pointer"
-                          >
-                            <div className="text-xs font-medium truncate hover:text-teal-500">
-                              {f.originalName}
-                            </div>
-                            <div className="text-[11px] text-neutral-500 tabular-nums">
-                              {(f.sizeBytes / 1024).toFixed(1)} KB · {f.chunkCount} chunks
-                            </div>
-                          </button>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {(f.originalName.endsWith('.csv') || f.originalName.endsWith('.xlsx')) && (
+                      <div key={f.id} className="py-2.5 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setQaIds((p) =>
+                                  checked ? p.filter((x) => x !== f.id) : [...p, f.id],
+                                )
+                              }
+                              aria-label={`Select ${f.originalName} for Q&A`}
+                            />
+                            {renamingId === f.id ? (
+                              <div className="flex items-center gap-1 flex-1">
+                                <input
+                                  type="text"
+                                  value={renameText}
+                                  onChange={(e) => setRenameText(e.target.value)}
+                                  className="px-2 py-1 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-transparent flex-1 min-w-0"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => void handleRenameFile(f.id)}
+                                  className="p-1 text-teal-500 cursor-pointer"
+                                  title="Save name"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setRenamingId(null)}
+                                  className="p-1 text-neutral-400 cursor-pointer"
+                                  title="Cancel rename"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => inspectFile(f.id)}
+                                className="text-left min-w-0 cursor-pointer flex-1"
+                              >
+                                <div className="text-xs font-medium truncate hover:text-teal-500">
+                                  {f.originalName}
+                                </div>
+                                <div className="text-[11px] text-neutral-500 tabular-nums flex flex-wrap items-center gap-1.5">
+                                  <span>{(f.sizeBytes / 1024).toFixed(1)} KB</span>
+                                  <span>·</span>
+                                  <span>{f.chunkCount} chunks</span>
+                                  {meta.pages ? (
+                                    <>
+                                      <span>·</span>
+                                      <span>{meta.pages}p</span>
+                                    </>
+                                  ) : null}
+                                  {meta.extractionMethod && meta.extractionMethod !== 'none' && (
+                                    <>
+                                      <span>·</span>
+                                      <span
+                                        className={
+                                          meta.status === 'ocr_unavailable'
+                                            ? 'text-amber-500'
+                                            : meta.extractionMethod === 'gemini-ocr' ||
+                                                meta.extractionMethod === 'mixed'
+                                              ? 'text-teal-500'
+                                              : ''
+                                        }
+                                      >
+                                        {meta.extractionMethod}
+                                      </span>
+                                    </>
+                                  )}
+                                  {typeof meta.confidence === 'number' && (
+                                    <>
+                                      <span>·</span>
+                                      <span>{Math.round(meta.confidence * 100)}% conf</span>
+                                    </>
+                                  )}
+                                </div>
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {(f.originalName.endsWith('.csv') || f.originalName.endsWith('.xlsx')) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTab('data');
+                                  void loadDatasetProfile(f.id);
+                                }}
+                                className="p-1.5 text-neutral-500 hover:text-teal-500 cursor-pointer"
+                                title="Analyze in Data Lab"
+                              >
+                                <BarChart3 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {isPdf && (
+                              <button
+                                type="button"
+                                onClick={() => void handleReprocess(f.id, true)}
+                                disabled={reprocessingId === f.id}
+                                className="p-1.5 text-neutral-500 hover:text-teal-500 cursor-pointer disabled:opacity-40"
+                                title="Run multimodal PDF OCR & re-index"
+                              >
+                                <ScanText className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void handleReprocess(f.id, false)}
+                              disabled={reprocessingId === f.id}
+                              className="p-1.5 text-neutral-500 hover:text-teal-500 cursor-pointer disabled:opacity-40"
+                              title="Retry text extraction"
+                            >
+                              <RefreshCw
+                                className={`w-3.5 h-3.5 ${
+                                  reprocessingId === f.id ? 'animate-spin' : ''
+                                }`}
+                              />
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
-                                setTab('data');
-                                void loadDatasetProfile(f.id);
+                                setRenamingId(f.id);
+                                setRenameText(f.originalName);
                               }}
-                              className="p-1.5 text-neutral-500 hover:text-teal-500 cursor-pointer"
-                              title="Analyze in Data Lab"
+                              className="p-1.5 text-neutral-500 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
+                              title="Rename file"
                             >
-                              <BarChart3 className="w-3.5 h-3.5" />
+                              <Pencil className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await apiFetch(`/api/files/${f.id}`, { method: 'DELETE' });
-                              setFiles((p) => p.filter((x) => x.id !== f.id));
-                              if (selectedFile?.id === f.id) setSelectedFile(null);
-                            }}
-                            className="p-1.5 text-neutral-400 hover:text-red-500 cursor-pointer"
-                            title="Delete file"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await apiFetch(`/api/files/${f.id}`, { method: 'DELETE' });
+                                setFiles((p) => p.filter((x) => x.id !== f.id));
+                                setQaIds((p) => p.filter((x) => x !== f.id));
+                                if (selectedFile?.id === f.id) setSelectedFile(null);
+                              }}
+                              className="p-1.5 text-neutral-400 hover:text-red-500 cursor-pointer"
+                              title="Delete file"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
+                        {meta.error && (
+                          <div className="pl-6 text-[11px] text-amber-600 dark:text-amber-400">
+                            {meta.error}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -392,55 +714,99 @@ export const DocsAndDataView: React.FC = () => {
             </div>
 
             <div className="lg:col-span-7 space-y-5">
-              <form
-                onSubmit={handleMultiDocQA}
-                className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-sm font-semibold">Multi-Document Q&amp;A</h2>
-                  <span className="text-xs text-neutral-500">{qaIds.length} files selected</span>
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={qaQuestion}
-                    onChange={(e) => setQaQuestion(e.target.value)}
-                    placeholder="Ask across selected documents (check boxes on the left)..."
-                    className="flex-1 px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-xs"
-                  />
-                  <button
-                    type="submit"
-                    disabled={asking || qaIds.length === 0 || !qaQuestion.trim()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>{asking ? 'Searching...' : 'Ask Docs'}</span>
-                  </button>
-                </div>
+              <div className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] space-y-3">
+                <form onSubmit={handleMultiDocQA} className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-sm font-semibold">
+                      Multi-Document Q&amp;A &amp; Intelligence
+                    </h2>
+                    <span className="text-xs text-neutral-500 tabular-nums">
+                      {qaIds.length} files selected
+                    </span>
+                  </div>
+
+                  {/* Quick Document Action Presets */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {DOC_ACTIONS.map((act) => {
+                      const disabled =
+                        Boolean(runningAction) ||
+                        (qaIds.length === 0 && !selectedFile) ||
+                        (act.id === 'compare_pdfs' && qaIds.length < 2);
+                      return (
+                        <button
+                          key={act.id}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => void handleDocAction(act.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-neutral-800 hover:border-teal-500/60 text-[11px] font-medium disabled:opacity-40 cursor-pointer"
+                        >
+                          <Sparkles className="w-3 h-3 text-teal-500" />
+                          <span>{runningAction === act.id ? 'Running...' : act.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={qaQuestion}
+                      onChange={(e) => setQaQuestion(e.target.value)}
+                      placeholder="Ask across selected documents (cites exact filename & page number)..."
+                      className="flex-1 px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12] text-xs"
+                    />
+                    <button
+                      type="submit"
+                      disabled={asking || qaIds.length === 0 || !qaQuestion.trim()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{asking ? 'Searching...' : 'Ask Docs'}</span>
+                    </button>
+                  </div>
+                </form>
+
                 {qaAnswer && (
                   <div className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-2">
                     <MarkdownRenderer content={qaAnswer} />
                     {qaSources.length > 0 && (
                       <div className="text-[11px] text-neutral-500">
-                        Attributed chunks:{' '}
-                        {qaSources.map((s) => `${s.fileName} (#${s.chunkIndex + 1})`).join(', ')}
+                        Attributed excerpts:{' '}
+                        {qaSources
+                          .map(
+                            (s) =>
+                              `${s.fileName} (${s.pageLabel ? `${s.pageLabel}, ` : ''}chunk #${s.chunkIndex + 1})`,
+                          )
+                          .join(', ')}
                       </div>
                     )}
                   </div>
                 )}
-              </form>
+              </div>
 
               {selectedFile && (
                 <div className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <FileText className="w-4 h-4 text-teal-500" />
                       <span className="text-sm font-semibold">{selectedFile.originalName}</span>
                     </div>
-                    <span className="text-xs text-neutral-500">{selectedFile.mimeType}</span>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-neutral-500 tabular-nums">
+                      {selectedFile.previewJson?.pages ? (
+                        <span>{selectedFile.previewJson.pages} pages</span>
+                      ) : null}
+                      {selectedFile.previewJson?.tablesDetected ? (
+                        <span>{selectedFile.previewJson.tablesDetected} tables detected</span>
+                      ) : null}
+                      {selectedFile.previewJson?.extractionMethod && (
+                        <span>Mode: {selectedFile.previewJson.extractionMethod}</span>
+                      )}
+                      <span>{selectedFile.mimeType}</span>
+                    </div>
                   </div>
                   <pre className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0D0E12] border border-neutral-200 dark:border-neutral-800 text-xs font-mono max-h-80 overflow-auto whitespace-pre-wrap">
-                    {(selectedFile.extractedText || '').slice(0, 8000) || 'Binary / empty text preview.'}
+                    {(selectedFile.extractedText || '').slice(0, 12000) ||
+                      'Binary / empty text preview.'}
                   </pre>
                 </div>
               )}

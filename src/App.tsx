@@ -5,6 +5,7 @@ import {
   ArchiveRestore,
   Bookmark,
   BookMarked,
+  Bot,
   Brain,
   Check,
   ChevronDown,
@@ -34,6 +35,7 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Trophy,
   X,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -46,6 +48,8 @@ import { VoiceStudioView } from './components/VoiceStudioView';
 import { DocsAndDataView } from './components/DocsAndDataView';
 import { CodingView } from './components/CodingView';
 import { ProjectsView, MemoryView } from './components/ProjectsAndMemoryView';
+import { OrchestratorView } from './components/OrchestratorView';
+import { ChallengeView } from './components/ChallengeView';
 import { SavedItemsView } from './components/SavedItemsView';
 import {
   ExploreModelsView,
@@ -204,6 +208,8 @@ interface NavItem {
 
 const PRIMARY_NAV: NavItem[] = [
   { id: 'chat', label: 'Chat', icon: MessageSquare },
+  { id: 'orchestrator', label: 'Agent Orchestrator', icon: Bot },
+  { id: 'challenges', label: 'Challenge Lab', icon: Trophy },
   { id: 'explore', label: 'Explore', icon: Compass, exploreFocus: 'explore' },
   { id: 'projects', label: 'Projects', icon: FolderKanban },
 ];
@@ -804,6 +810,8 @@ const WorkspaceShell: React.FC = () => {
                 onConversationsChanged={() => void loadConversations()}
               />
             )}
+            {view === 'orchestrator' && <OrchestratorView />}
+            {view === 'challenges' && <ChallengeView />}
             {view === 'research' && <ResearchView />}
             {view === 'images' && <ImageStudioView />}
             {view === 'builder' && <AppBuilderView />}

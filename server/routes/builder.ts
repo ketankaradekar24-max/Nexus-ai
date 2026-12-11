@@ -40,17 +40,46 @@ export function checkSecretLeakage(files: Record<string, string>): string[] {
   return violations;
 }
 
+export function auditWorkspaceQuality(files: Record<string, string>): string[] {
+  const diagnostics: string[] = [];
+  const indexHtml = files['index.html'] || '';
+  if (indexHtml) {
+    if (!/<title>[^<]+<\/title>/i.test(indexHtml)) {
+      diagnostics.push('SEO check: index.html is missing a descriptive <title> tag.');
+    }
+    if (!/name=["']viewport["']/i.test(indexHtml)) {
+      diagnostics.push('Responsiveness check: index.html is missing <meta name="viewport">.');
+    }
+    if (!/name=["']description["']/i.test(indexHtml)) {
+      diagnostics.push('SEO check: index.html is missing <meta name="description">.');
+    }
+  }
+  const combinedSource = Object.entries(files)
+    .filter(([k]) => /\.(tsx|jsx|html)$/i.test(k))
+    .map(([, v]) => v)
+    .join('\n');
+  if (combinedSource) {
+    if (!/<(main|header|nav|section)\b/i.test(combinedSource)) {
+      diagnostics.push('Semantic HTML check: consider adding <main>, <header>, or <nav> landmarks.');
+    }
+    if (/<img\b(?![^>]*\balt=)[^>]*>/i.test(combinedSource)) {
+      diagnostics.push('Accessibility check: at least one <img> tag is missing an alt attribute.');
+    }
+  }
+  return diagnostics;
+}
+
 export async function compileVirtualWorkspace(files: Record<string, string>): Promise<{
   ok: boolean;
   logs: string;
   previewHtml: string;
   warnings: string[];
 }> {
-  const warnings = checkSecretLeakage(files);
-  if (warnings.length > 0) {
+  const warnings = [...checkSecretLeakage(files), ...auditWorkspaceQuality(files)];
+  if (checkSecretLeakage(files).length > 0) {
     return {
       ok: false,
-      logs: `Security check blocked build:\n${warnings.join('\n')}`,
+      logs: `Security check blocked build:\n${checkSecretLeakage(files).join('\n')}`,
       previewHtml: '',
       warnings,
     };
@@ -207,10 +236,15 @@ export async function compileVirtualWorkspace(files: Record<string, string>): Pr
   <div id="root"></div>
   <div id="preview-error" style="display:none;padding:16px;background:#450a0a;color:#fecaca;font-family:monospace;font-size:13px;"></div>
   <script>
-    window.addEventListener('error', (e) => {
+    const reportRuntimeErr = (msg) => {
       const box = document.getElementById('preview-error');
-      if (box) { box.style.display = 'block'; box.textContent = 'Runtime error: ' + e.message; }
-    });
+      if (box) { box.style.display = 'block'; box.textContent = 'Runtime error: ' + msg; }
+      try {
+        window.parent.postMessage({ type: 'nexus-builder-runtime-error', message: String(msg || 'Unknown runtime error') }, '*');
+      } catch {}
+    };
+    window.addEventListener('error', (e) => reportRuntimeErr(e.message));
+    window.addEventListener('unhandledrejection', (e) => reportRuntimeErr(e.reason && e.reason.message ? e.reason.message : String(e.reason || 'Unhandled promise rejection')));
   </script>
   <script type="module">
 ${bundledJs.replaceAll('</script>', '<\\/script>')}

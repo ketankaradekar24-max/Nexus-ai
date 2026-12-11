@@ -7,9 +7,17 @@ import {
   sanitizeCsvCell,
 } from '../server/utils/security.ts';
 import { MODEL_REGISTRY, estimateCostUsd, estimateTokens, getModelSpec } from '../server/ai/registry.ts';
-import { chunkText, parseCsvRows } from '../server/routes/files.ts';
+import { getProviderContextBudget, splitContentMeaningfully } from '../server/ai/contextManager.ts';
+import {
+  buildPageAwareChunks,
+  chunkText,
+  detectStructuredTablesInText,
+  extractPdfDocument,
+  parseCsvRows,
+} from '../server/routes/files.ts';
 import { buildMessageLineage } from '../server/routes/conversations.ts';
 import {
+  auditWorkspaceQuality,
   checkSecretLeakage,
   compileVirtualWorkspace,
   validateVirtualFilePath,
@@ -192,4 +200,49 @@ test('executeAgentTool validates evaluate_math and verify_js_ts_syntax tools', a
     args: { code: 'export const broken = (a: number => {', loader: 'ts' },
   });
   assert.equal(invalidTs.ok, false);
+});
+
+test('Context Overflow Manager splits long inputs along semantic sections without losing content', () => {
+  const budget = getProviderContextBudget('gpt-4o');
+  assert.equal(budget.contextWindow, 128000);
+  assert.ok(budget.safeInputTokens < budget.contextWindow);
+
+  const doc = Array.from({ length: 12 }, (_, i) => `## Chapter ${i + 1}\n` + 'word '.repeat(500)).join('\n\n');
+  const sections = splitContentMeaningfully(doc, 4000);
+  assert.ok(sections.length >= 4);
+  assert.ok(sections.every((s) => s.length <= 4000));
+  assert.ok(sections.join('\n\n').length >= doc.length * 0.95);
+});
+
+test('PDF intelligence detects Markdown tables, preserves [Page N] chunks, and flags missing OCR key honestly', async () => {
+  const pageText = 'Summary\n\n| Metric | Q1 | Q2 |\n| --- | --- | --- |\n| ARR | 100 | 140 |';
+  const tables = detectStructuredTablesInText(pageText);
+  assert.equal(tables.length, 1);
+  assert.equal(tables[0].rows.length, 2);
+
+  const chunks = buildPageAwareChunks([
+    { pageNumber: 1, text: pageText, tablesDetected: 1 },
+    { pageNumber: 2, text: 'Appendix notes.', tablesDetected: 0 },
+  ]);
+  assert.ok(chunks[0].startsWith('[Page 1]'));
+  assert.ok(chunks[1].startsWith('[Page 2]'));
+
+  await assert.rejects(() => extractPdfDocument(Buffer.from('CORRUPT-PDF-DATA', 'utf8')));
+});
+
+test('Builder auditWorkspaceQuality flags missing SEO/accessibility tags and injects runtime error bridge', async () => {
+  const issues = auditWorkspaceQuality({
+    'index.html': '<html><body><img src="pic.png" /></body></html>',
+    'src/App.tsx': 'export default function App() { return <div>Hi</div>; }',
+  });
+  assert.ok(issues.some((i) => i.includes('<title>')));
+  assert.ok(issues.some((i) => i.includes('viewport')));
+  assert.ok(issues.some((i) => i.includes('alt')));
+
+  const built = await compileVirtualWorkspace({
+    'index.html': '<!doctype html><html><head><title>App</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Demo"></head><body><main><div id="root"></div></main></body></html>',
+    'src/App.tsx': 'export default function App() { return <main><h1>Ready</h1></main>; }',
+  });
+  assert.equal(built.ok, true);
+  assert.ok(built.previewHtml.includes('nexus-builder-runtime-error'));
 });

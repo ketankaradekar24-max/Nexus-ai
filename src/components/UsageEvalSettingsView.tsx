@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   AlertCircle,
+  Bot,
   CheckCircle2,
   Code2,
   Compass,
   Download,
+  FileArchive,
   FileSpreadsheet,
   FlaskConical,
   Globe,
@@ -18,12 +20,15 @@ import {
   Play,
   Sun,
   Trash2,
+  Trophy,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { WorkspaceView } from '../types';
 
 const CAPABILITY_VIEW_MAP: Record<string, { view: WorkspaceView; icon: React.ComponentType<{ className?: string }> }> = {
   chat: { view: 'chat', icon: MessageSquare },
+  orchestrator: { view: 'orchestrator', icon: Bot },
+  challenges: { view: 'challenges', icon: Trophy },
   research: { view: 'research', icon: Globe },
   images: { view: 'images', icon: ImageIcon },
   builder: { view: 'builder', icon: Hammer },
@@ -224,7 +229,14 @@ export const UsageAndEvalsView: React.FC = () => {
     }>;
   } | null>(null);
   const [suites, setSuites] = useState<
-    Array<{ id: string; name: string; description: string; caseCount: number }>
+    Array<{
+      id: string;
+      category?: string;
+      name: string;
+      description: string;
+      deterministicOnly?: boolean;
+      caseCount: number;
+    }>
   >([]);
   const [evalRuns, setEvalRuns] = useState<
     Array<{
@@ -234,6 +246,16 @@ export const UsageAndEvalsView: React.FC = () => {
       totalCases: number;
       passedCases: number;
       avgLatencyMs: number;
+      metricsJson?: {
+        category?: string;
+        completionAccuracy?: number;
+        toolCallAccuracy?: number;
+        verificationSuccessRate?: number;
+        failureRecoveryRate?: number;
+        securityViolations?: number;
+        totalTokens?: number;
+        estimatedCostUsd?: number;
+      };
       createdAt: string;
     }>
   >([]);
@@ -314,16 +336,19 @@ export const UsageAndEvalsView: React.FC = () => {
               <FlaskConical className="w-4 h-4 text-teal-500" />
               <h2 className="font-display text-sm font-semibold">Reproducible Evaluation Suites</h2>
             </div>
-            <div className="space-y-3">
+            <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
               {suites.map((s) => (
                 <div
                   key={s.id}
                   className="p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-3"
                 >
                   <div>
-                    <div className="text-xs font-semibold">{s.name}</div>
+                    <div className="text-xs font-semibold">
+                      {s.category ? `${s.category} · ` : ''}{s.name}
+                    </div>
                     <div className="text-[11px] text-neutral-500 mt-0.5">
-                      {s.description} ({s.caseCount} cases)
+                      {s.description} ({s.caseCount} {s.caseCount === 1 ? 'case' : 'cases'}
+                      {s.deterministicOnly ? ' · Offline Deterministic' : ' · Live AI'})
                     </div>
                   </div>
                   <button
@@ -342,20 +367,52 @@ export const UsageAndEvalsView: React.FC = () => {
             {evalRuns.length > 0 && (
               <div className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-2">
                 <div className="text-xs font-semibold">Recent Benchmark Runs</div>
-                {evalRuns.slice(0, 6).map((r) => (
+                {evalRuns.slice(0, 8).map((r) => (
                   <div
                     key={r.id}
-                    className="flex items-center justify-between text-xs py-1.5 tabular-nums"
+                    className="flex flex-wrap items-center justify-between gap-2 text-xs py-1.5 border-b border-neutral-100 dark:border-neutral-800/60 last:border-0 tabular-nums"
                   >
-                    <div>
-                      <span className="font-medium">{r.suiteName}</span>
-                      <span className="text-neutral-500 ml-2">{r.model}</span>
+                    <div className="min-w-0">
+                      <div className="font-medium truncate">{r.suiteName}</div>
+                      <div className="text-[11px] text-neutral-500">
+                        {r.model}
+                        {r.metricsJson?.securityViolations !== undefined
+                          ? ` · SecViolations: ${r.metricsJson.securityViolations}`
+                          : ''}
+                        {r.metricsJson?.totalTokens
+                          ? ` · ${r.metricsJson.totalTokens.toLocaleString()} tok`
+                          : ''}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-emerald-500 font-medium">
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span
+                        className={
+                          r.passedCases === r.totalCases
+                            ? 'text-emerald-500 font-medium'
+                            : 'text-amber-500 font-medium'
+                        }
+                      >
                         {r.passedCases}/{r.totalCases} passed
                       </span>
                       <span className="text-neutral-500">{r.avgLatencyMs}ms</span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await apiFetch(`/api/evals/runs/${r.id}/export`);
+                          if (!res.ok) return;
+                          const blob = await res.blob();
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `nexus-ai-eval-${r.id}.json`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        title="Download Benchmark JSON"
+                        className="p-1 text-neutral-400 hover:text-teal-500 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -683,7 +740,25 @@ export const SettingsView: React.FC = () => {
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await apiFetch('/api/submission/source-zip');
+                  if (!res.ok) return;
+                  const blob = await res.blob();
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'nexus-ai-source-submission.zip';
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 hover:border-teal-500 text-xs cursor-pointer"
+              >
+                <FileArchive className="w-3.5 h-3.5 text-teal-500" />
+                <span>Export Clean Source ZIP</span>
+              </button>
               <button
                 type="button"
                 onClick={handleExportAllData}

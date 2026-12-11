@@ -263,7 +263,7 @@ async function streamGemini(
           });
         } else if (att.extractedText) {
           parts.push({
-            text: `[Attached file: ${att.name || 'document'}]\n${att.extractedText.slice(0, 24000)}`,
+            text: `[Attached file: ${att.name || 'document'}]\n${att.extractedText.slice(0, 400000)}`,
           });
         }
       }
@@ -534,7 +534,7 @@ async function streamOpenAICompatible(
     if (m.role === 'system') continue;
     const textAttachments = (m.attachments ?? [])
       .filter((a) => a.extractedText)
-      .map((a) => `[Attached file: ${a.name || 'file'}]\n${a.extractedText?.slice(0, 18000)}`)
+      .map((a) => `[Attached file: ${a.name || 'file'}]\n${a.extractedText?.slice(0, 240000)}`)
       .join('\n\n');
     const combined = textAttachments ? `${textAttachments}\n\n${m.content}` : m.content;
     formattedMessages.push({ role: m.role, content: combined });

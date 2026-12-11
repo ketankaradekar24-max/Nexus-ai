@@ -1,5 +1,7 @@
 export type WorkspaceView =
   | 'chat'
+  | 'orchestrator'
+  | 'challenges'
   | 'research'
   | 'images'
   | 'builder'
@@ -151,6 +153,12 @@ export interface UploadedFileItem {
     kind?: string;
     pages?: number;
     language?: string;
+    extractionMethod?: 'text' | 'gemini-ocr' | 'mixed' | 'ocr_unavailable' | 'none';
+    confidence?: number;
+    status?: 'ready' | 'ocr_required' | 'ocr_unavailable' | 'partial' | 'error';
+    unreadablePages?: number[];
+    tablesDetected?: number;
+    error?: string;
     tables?: Array<{ name: string; rows: string[][] }>;
     totalRows?: number;
     headers?: string[];
