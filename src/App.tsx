@@ -263,8 +263,15 @@ const WorkspaceShell: React.FC = () => {
   const [showArchived, setShowArchived] = useState(false);
   const [editingConvId, setEditingConvId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onQuota = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuota);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
+  }, []);
 
   const loadConversations = useCallback(async () => {
     if (!firebaseUser) return;
@@ -799,6 +806,31 @@ const WorkspaceShell: React.FC = () => {
             </button>
           </div>
         </header>
+
+        {gmpQuotaExceeded && (
+          <div className="sticky top-0 z-50 px-4 py-2.5 bg-amber-500/15 border-b border-amber-500/40 text-amber-900 dark:text-amber-200 text-xs flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Google Maps Platform demo key quota has been reached. To continue using full interactive maps and Places search, switch to your own Google Cloud API key.
+            </span>
+            <div className="flex items-center gap-3 shrink-0">
+              <a
+                href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline hover:opacity-80 whitespace-nowrap"
+              >
+                Quota Upgrade Guide
+              </a>
+              <button
+                type="button"
+                onClick={() => setGmpQuotaExceeded(false)}
+                className="px-2 py-0.5 rounded border border-amber-500/40 hover:bg-amber-500/20 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="flex-1 min-h-0 overflow-hidden">
           <WorkspaceErrorBoundary onReset={() => setView('chat')}>

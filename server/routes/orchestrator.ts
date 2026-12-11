@@ -613,6 +613,7 @@ export function getCleanSourceFileList(rootDir: string): string[] {
     '.git',
     'storage',
     '.aistudio',
+    '.gmp_cache',
     'drizzle',
   ]);
   const excludedFilePatterns = [

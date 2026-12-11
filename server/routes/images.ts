@@ -1,3 +1,4 @@
+import { ImageTask } from '@google/genai';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -7,7 +8,12 @@ import { z } from 'zod';
 import { db } from '../../src/db/index.ts';
 import { generatedImages, usageLogs } from '../../src/db/schema.ts';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
-import { createGeminiClient, generateTextUnary, normalizeProviderError } from '../ai/adapters.ts';
+import {
+  createGeminiClient,
+  createGeminiV1BetaClient,
+  generateTextUnary,
+  normalizeProviderError,
+} from '../ai/adapters.ts';
 import { resolveSafePath } from '../utils/security.ts';
 
 const router = Router();
@@ -92,7 +98,7 @@ const generateImageSchema = z.object({
   prompt: z.string().min(2).max(2500),
   negativePrompt: z.string().max(800).optional().default(''),
   model: z
-    .enum(['gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'])
+    .enum(['gemini-3.1-flash-lite-image', 'gemini-nano-banana-3', 'gemini-nano-banana-2.1'])
     .optional()
     .default('gemini-3.1-flash-lite-image'),
   aspectRatio: z
@@ -121,10 +127,13 @@ router.post('/images/generate', requireAuth, async (req: AuthRequest, res) => {
 
   const u = req.dbUser!;
   const body = parsed.data;
+  const resolvedModel =
+    body.model === 'gemini-nano-banana-2.1' ? 'gemini-nano-banana-3' : body.model;
   const startedAt = Date.now();
 
   try {
-    const ai = createGeminiClient();
+    const useNano3 = resolvedModel === 'gemini-nano-banana-3';
+    const ai = useNano3 ? createGeminiV1BetaClient() : createGeminiClient();
     await ensureImagesDir(u.id);
 
     const styleSuffix =
@@ -136,9 +145,8 @@ router.post('/images/generate', requireAuth, async (req: AuthRequest, res) => {
       : '';
     const finalPrompt = `${body.prompt.trim()}${styleSuffix}${negativeSuffix}`;
 
-    const useNano21 = body.model === 'gemini-nano-banana-2.1';
     const allowedAspect =
-      !useNano21 && ['1:4', '1:8', '4:1', '8:1'].includes(body.aspectRatio)
+      !useNano3 && ['1:4', '1:8', '4:1', '8:1'].includes(body.aspectRatio)
         ? '1:1'
         : body.aspectRatio;
 
@@ -164,12 +172,12 @@ router.post('/images/generate', requireAuth, async (req: AuthRequest, res) => {
       const imageConfig: Record<string, string> = {
         aspectRatio: allowedAspect,
       };
-      if (useNano21) {
+      if (useNano3) {
         imageConfig.imageSize = body.resolution;
       }
 
       const response = await ai.models.generateContent({
-        model: body.model,
+        model: resolvedModel,
         contents: { parts },
         config: {
           imageConfig,
@@ -201,12 +209,12 @@ router.post('/images/generate', requireAuth, async (req: AuthRequest, res) => {
           userId: u.id,
           projectId: body.projectId ?? null,
           provider: 'gemini',
-          model: body.model,
+          model: resolvedModel,
           prompt: body.prompt.trim(),
           enhancedPrompt: finalPrompt,
           negativePrompt: body.negativePrompt.trim(),
           aspectRatio: allowedAspect,
-          resolution: useNano21 ? body.resolution : '1K',
+          resolution: useNano3 ? body.resolution : '1K',
           quality: body.quality,
           stylePreset: body.stylePreset,
           filePath: relPath,
@@ -220,29 +228,149 @@ router.post('/images/generate', requireAuth, async (req: AuthRequest, res) => {
     await db.insert(usageLogs).values({
       userId: u.id,
       provider: 'gemini',
-      model: body.model,
+      model: resolvedModel,
       feature: 'image',
       inputTokens: 0,
       outputTokens: body.variations * 1000,
-      estimatedCostUsd: (body.variations * (useNano21 ? 0.06 : 0.03)).toFixed(6),
+      estimatedCostUsd: (body.variations * (useNano3 ? 0.06 : 0.03)).toFixed(6),
       latencyMs: Date.now() - startedAt,
       status: 'success',
     });
 
     res.status(201).json({ images: createdRecords });
   } catch (err) {
-    const msg = normalizeProviderError(err, body.model);
+    const msg = normalizeProviderError(err, resolvedModel);
     await db
       .insert(usageLogs)
       .values({
         userId: u.id,
         provider: 'gemini',
-        model: body.model,
+        model: resolvedModel,
         feature: 'image',
         status: 'error',
       })
       .catch(() => {});
     res.status(400).json({ error: msg });
+  }
+});
+
+const svgLayerSchema = z.object({
+  prompt: z.string().min(2).max(2000),
+  engine: z.enum(['vector_composer', 'nano_banana_svg']).optional().default('vector_composer'),
+  aspectRatio: z.enum(['1:1', '16:9', '4:3', '3:4']).optional().default('16:9'),
+  referenceImage: z
+    .object({
+      mimeType: z.string().max(60),
+      base64Data: z.string().max(8_000_000),
+    })
+    .optional(),
+});
+
+router.post('/images/svg-layers', requireAuth, async (req: AuthRequest, res) => {
+  const parsed = svgLayerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Provide a description for the editable vector layers.' });
+    return;
+  }
+
+  const u = req.dbUser!;
+  const { prompt, engine, aspectRatio, referenceImage } = parsed.data;
+  const startedAt = Date.now();
+
+  try {
+    if (engine === 'nano_banana_svg') {
+      const aiBeta = createGeminiV1BetaClient();
+      const parts: Array<Record<string, unknown>> = [];
+      if (referenceImage?.base64Data) {
+        parts.push({
+          inlineData: { data: referenceImage.base64Data, mimeType: referenceImage.mimeType },
+        });
+      }
+      parts.push({ text: prompt.trim() });
+
+      const response = await aiBeta.models.generateContent({
+        model: 'gemini-nano-banana-3',
+        contents: { parts },
+        config: {
+          imageConfig: {
+            aspectRatio,
+            task: ImageTask.SVG_LAYERING,
+          },
+        },
+      });
+
+      const textSvg = response.text || '';
+      const svgMatch = textSvg.match(/<svg[\s\S]*<\/svg>/i);
+      if (svgMatch?.[0]) {
+        res.json({
+          svg: svgMatch[0],
+          model: 'gemini-nano-banana-3',
+          engine: 'nano_banana_svg',
+          latencyMs: Date.now() - startedAt,
+        });
+        return;
+      }
+
+      const inlineSvg = (response.candidates?.[0]?.content?.parts ?? []).find(
+        (p) => p.inlineData?.data && p.inlineData.mimeType?.includes('svg'),
+      );
+      if (inlineSvg?.inlineData?.data) {
+        res.json({
+          svg: Buffer.from(inlineSvg.inlineData.data, 'base64').toString('utf8'),
+          model: 'gemini-nano-banana-3',
+          engine: 'nano_banana_svg',
+          latencyMs: Date.now() - startedAt,
+        });
+        return;
+      }
+      throw new Error('Nano Banana 3 SVG_LAYERING did not return an SVG payload.');
+    }
+
+    // Standard-tier structured SVG Vector Composer (gemini-4-hydrogen)
+    const viewBox =
+      aspectRatio === '1:1'
+        ? '0 0 800 800'
+        : aspectRatio === '4:3'
+          ? '0 0 960 720'
+          : aspectRatio === '3:4'
+            ? '0 0 720 960'
+            : '0 0 1200 675';
+
+    const vectorPrompt = `Design a crisp, high-craft, multi-layer editorial SVG illustration.
+ViewBox MUST be "${viewBox}".
+Structure the SVG into 4 to 7 clean top-level <g id="..." data-layer-name="..."> semantic layers (e.g. background, sky-backdrop, focal-geometry, accents, foreground-elements, typography).
+Include rich gradients (<defs>), clean geometric paths/shapes, and editable <text> labels when helpful.
+Never include <script>, <foreignObject>, onload, or external URLs.
+Return ONLY valid raw <svg ...>...</svg> markup (no markdown fences).
+
+Subject: ${prompt.trim()}`;
+
+    const aiRes = await generateTextUnary({
+      userId: u.id,
+      modelId: 'gemini-4-hydrogen',
+      feature: 'image' as 'chat',
+      thinkingLevel: 'low',
+      prompt: vectorPrompt,
+    });
+
+    const svgMatch = aiRes.text.match(/<svg[\s\S]*<\/svg>/i);
+    if (!svgMatch?.[0]) {
+      throw new Error('Vector composer failed to generate valid <svg> markup.');
+    }
+
+    res.json({
+      svg: svgMatch[0],
+      model: aiRes.model,
+      engine: 'vector_composer',
+      latencyMs: Date.now() - startedAt,
+    });
+  } catch (err) {
+    res.status(400).json({
+      error: normalizeProviderError(
+        err,
+        engine === 'nano_banana_svg' ? 'gemini-nano-banana-3' : 'gemini-4-hydrogen',
+      ),
+    });
   }
 });
 

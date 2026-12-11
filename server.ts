@@ -13,6 +13,7 @@ import filesRouter from './server/routes/files.ts';
 import imagesRouter from './server/routes/images.ts';
 import memoryRouter from './server/routes/memory.ts';
 import orchestratorRouter from './server/routes/orchestrator.ts';
+import platformCapabilitiesRouter from './server/routes/platformCapabilities.ts';
 import projectsRouter from './server/routes/projects.ts';
 import researchRouter from './server/routes/research.ts';
 import voiceRouter from './server/routes/voice.ts';
@@ -67,6 +68,7 @@ async function startServer() {
   app.use('/api', voiceRouter);
   app.use('/api', codingAndDataRouter);
   app.use('/api', orchestratorRouter);
+  app.use('/api', platformCapabilitiesRouter);
   app.use('/api', adminAndEvalsRouter);
 
   app.use('/api/*', (_req, res) => {

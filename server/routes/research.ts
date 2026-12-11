@@ -1,3 +1,4 @@
+import type { GoogleGenAIInteraction } from '@google/genai';
 import * as cheerio from 'cheerio';
 import { Router } from 'express';
 import { and, desc, eq } from 'drizzle-orm';
@@ -5,7 +6,12 @@ import { z } from 'zod';
 import { db } from '../../src/db/index.ts';
 import { researchRuns } from '../../src/db/schema.ts';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
-import { createGeminiClient, generateTextUnary, normalizeProviderError } from '../ai/adapters.ts';
+import {
+  createGeminiClient,
+  createGeminiV1BetaClient,
+  generateTextUnary,
+  normalizeProviderError,
+} from '../ai/adapters.ts';
 import { assertSafeExternalUrl } from '../utils/security.ts';
 
 const router = Router();
@@ -197,6 +203,7 @@ router.get('/research/search', requireAuth, async (req: AuthRequest, res) => {
 const deepSchema = z.object({
   query: z.string().min(3).max(2000),
   model: z.string().max(120).optional(),
+  engine: z.enum(['standard', 'deep_agent']).optional().default('standard'),
 });
 
 router.post('/research/deep', requireAuth, async (req: AuthRequest, res) => {
@@ -224,6 +231,81 @@ router.post('/research/deep', requireAuth, async (req: AuthRequest, res) => {
   const steps: Array<{ step: string; detail: string; status: string }> = [];
 
   try {
+    if (parsed.data.engine === 'deep_agent') {
+      sendEvent('step', {
+        step: 'Deep Research Agent',
+        detail: 'Launching deep-research-preview-04-2026 background interaction...',
+      });
+      const aiBeta = createGeminiV1BetaClient();
+      const initial = (await aiBeta.interactions.create({
+        agent: 'deep-research-preview-04-2026',
+        input: query,
+        background: true,
+      } as unknown as Parameters<typeof aiBeta.interactions.create>[0])) as GoogleGenAIInteraction;
+
+      let interaction: GoogleGenAIInteraction = initial;
+      let polls = 0;
+      while (
+        interaction.status !== 'completed' &&
+        interaction.status !== 'failed' &&
+        interaction.status !== 'cancelled' &&
+        polls < 30
+      ) {
+        await new Promise((r) => setTimeout(r, 3000));
+        polls++;
+        interaction = (await aiBeta.interactions.get(initial.id)) as GoogleGenAIInteraction;
+        sendEvent('step', {
+          step: `Polling (${polls})`,
+          detail: `Agent status: ${interaction.status || 'in_progress'}`,
+        });
+      }
+
+      if (interaction.status === 'failed') {
+        throw new Error('Deep Research Agent failed to complete this interaction.');
+      }
+
+      let reportText = '';
+      for (const step of interaction.steps ?? []) {
+        if (step.type === 'model_output') {
+          for (const block of step.content ?? []) {
+            if (block.type === 'text' && block.text) {
+              reportText += (reportText ? '\n\n' : '') + block.text;
+            }
+          }
+        }
+      }
+      if (!reportText && interaction.output_text) {
+        reportText = interaction.output_text;
+      }
+      if (!reportText) {
+        throw new Error('Deep Research Agent completed without returning report text.');
+      }
+
+      const durationMs = Date.now() - startedAt;
+      steps.push({
+        step: 'Deep Research Agent',
+        detail: `Completed in ${(durationMs / 1000).toFixed(1)}s`,
+        status: 'done',
+      });
+
+      const [savedRun] = await db
+        .insert(researchRuns)
+        .values({
+          userId: u.id,
+          query,
+          status: 'completed',
+          reportMarkdown: reportText,
+          sourcesJson: [],
+          stepsJson: steps,
+          durationMs,
+        })
+        .returning();
+
+      sendEvent('done', { run: savedRun });
+      res.end();
+      return;
+    }
+
     // Step 1: Decompose research query
     sendEvent('step', { step: 'Planning', detail: 'Decomposing topic into targeted search queries...' });
     const planRes = await generateTextUnary({
@@ -337,6 +419,68 @@ router.post('/research/deep', requireAuth, async (req: AuthRequest, res) => {
       message: err instanceof Error ? err.message : 'Deep research failed.',
     });
     res.end();
+  }
+});
+
+const mapsGroundingSchema = z.object({
+  query: z.string().min(2).max(1000),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+});
+
+router.post('/research/maps', requireAuth, async (req: AuthRequest, res) => {
+  const parsed = mapsGroundingSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Provide a location or place query.' });
+    return;
+  }
+
+  try {
+    const ai = createGeminiClient();
+    const config: Record<string, unknown> = {
+      tools: [{ googleMaps: {} }],
+    };
+    if (typeof parsed.data.lat === 'number' && typeof parsed.data.lng === 'number') {
+      config.toolConfig = {
+        retrievalConfig: {
+          latLng: {
+            latitude: parsed.data.lat,
+            longitude: parsed.data.lng,
+          },
+        },
+      };
+    }
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: parsed.data.query.trim(),
+      config,
+    });
+
+    const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+    const seen = new Set<string>();
+    const places: Array<{ title: string; uri: string; placeId: string }> = [];
+    for (const chunk of chunks) {
+      const m = chunk.maps;
+      if (m?.uri && !seen.has(m.uri)) {
+        seen.add(m.uri);
+        places.push({
+          title: m.title || 'Google Maps Place',
+          uri: m.uri,
+          placeId: m.placeId || '',
+        });
+      }
+    }
+
+    res.json({
+      summary: response.text || '',
+      places,
+      model: 'gemini-4-hydrogen',
+    });
+  } catch (err) {
+    res.status(400).json({
+      error: normalizeProviderError(err, 'gemini-4-hydrogen'),
+    });
   }
 });
 

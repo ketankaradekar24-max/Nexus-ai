@@ -364,7 +364,7 @@ async function runToolImplementation(
       }
       const ai = createGeminiClient();
       const resp = await ai.models.generateContent({
-        model: 'gemini-3.1-flash-lite',
+        model: 'gemini-3.5-flash-lite',
         contents: `Return concise factual findings backed by web search for: ${query}`,
         config: { tools: [{ googleSearch: {} }] },
       });

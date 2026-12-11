@@ -1192,11 +1192,11 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 )}
                 {activeMessages.length > 0 &&
                   !streaming &&
-                  selectedModel !== 'gemini-3.1-flash-lite' &&
+                  selectedModel !== 'gemini-3.5-flash-lite' &&
                   /rate|quota|429/i.test(errorMsg) && (
                     <button
                       type="button"
-                      onClick={() => handleRetryLastTurn('gemini-3.1-flash-lite')}
+                      onClick={() => handleRetryLastTurn('gemini-3.5-flash-lite')}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-teal-600 hover:bg-teal-500 text-white font-medium cursor-pointer whitespace-nowrap"
                     >
                       <span>Use Flash Lite & Retry</span>

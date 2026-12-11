@@ -125,6 +125,135 @@ router.post('/coding/bundle', requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
+const fastSolveSchema = z.object({
+  problem: z.string().min(4).max(16000),
+  language: z.string().max(40).optional().default('typescript'),
+  model: z.string().max(120).optional(),
+});
+
+router.post('/coding/fast-solve', requireAuth, async (req: AuthRequest, res) => {
+  const parsed = fastSolveSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Provide the coding problem statement to solve.' });
+    return;
+  }
+
+  const u = req.dbUser!;
+  const { problem, language, model } = parsed.data;
+  const chosenModel = model || 'gemini-3.5-flash-lite';
+  const startedAt = Date.now();
+
+  try {
+    const isJsTs = ['typescript', 'javascript', 'tsx', 'jsx'].includes(language.toLowerCase());
+    const solvePrompt = `Solve this engineering / DSA / job-interview coding problem cleanly and fast in ${language}.
+
+Return ONLY valid JSON matching:
+{
+  "title": "Concise Problem Title",
+  "approach": "1-sentence algorithmic / architectural strategy",
+  "timeComplexity": "O(...)",
+  "spaceComplexity": "O(...)",
+  "explanationMarkdown": "Concise bullet explanation of key invariants and edge cases",
+  "code": "Complete runnable ${language} solution (no export/import statements needed for TS/JS sandbox; define clean top-level functions/classes)",
+  "testCases": [
+    {
+      "name": "Standard case",
+      "callExpression": "${isJsTs ? 'solve(...)' : 'expression or input'}",
+      "expected": "JSON value expected (number, boolean, array, object, or string)"
+    }
+  ]
+}
+
+Include 3 to 5 strong testCases covering standard inputs, boundary/empty edge cases, and negative/large constraints.
+For TypeScript/JavaScript, make sure calling callExpression directly after evaluating "code" returns the exact value matching "expected".
+
+Problem:
+${problem}`;
+
+    const aiRes = await generateTextUnary({
+      userId: u.id,
+      modelId: chosenModel,
+      thinkingLevel: 'low',
+      feature: 'coding',
+      prompt: solvePrompt,
+    });
+
+    const cleaned = aiRes.text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+    const fb = cleaned.indexOf('{');
+    const lb = cleaned.lastIndexOf('}');
+    if (fb === -1 || lb <= fb) {
+      throw new Error('Solver did not return structured JSON output.');
+    }
+
+    const solution = JSON.parse(cleaned.slice(fb, lb + 1)) as {
+      title?: string;
+      approach?: string;
+      timeComplexity?: string;
+      spaceComplexity?: string;
+      explanationMarkdown?: string;
+      code?: string;
+      testCases?: Array<{ name: string; callExpression: string; expected: unknown }>;
+    };
+
+    let codeText = solution.code || '';
+    let staticDiagnostic = '';
+
+    if (codeText && isJsTs) {
+      const loader =
+        language.toLowerCase() === 'tsx'
+          ? 'tsx'
+          : language.toLowerCase() === 'jsx'
+            ? 'jsx'
+            : language.toLowerCase() === 'javascript'
+              ? 'js'
+              : 'ts';
+      try {
+        await esbuild.transform(codeText, { loader });
+        staticDiagnostic = 'Fast-solve verification (esbuild): 0 syntax errors.';
+      } catch (syntaxErr) {
+        // 1x automatic repair pass
+        const repair = await generateTextUnary({
+          userId: u.id,
+          modelId: chosenModel,
+          thinkingLevel: 'low',
+          feature: 'coding',
+          prompt: `Fix this ${language} syntax error and return ONLY the corrected code string (no markdown):\nError: ${syntaxErr instanceof Error ? syntaxErr.message : String(syntaxErr)}\n\nCode:\n${codeText}`,
+        });
+        const repairedCode = repair.text.replace(/^```[a-z]*\n?/i, '').replace(/```$/i, '').trim();
+        if (repairedCode) {
+          codeText = repairedCode;
+          solution.code = repairedCode;
+          try {
+            await esbuild.transform(codeText, { loader });
+            staticDiagnostic = 'Fast-solve verification (esbuild): auto-repaired and passed.';
+          } catch (err2) {
+            staticDiagnostic = `Syntax warning: ${err2 instanceof Error ? err2.message : String(err2)}`;
+          }
+        }
+      }
+    }
+
+    res.json({
+      solution: {
+        title: solution.title || 'Coding Solution',
+        approach: solution.approach || '',
+        timeComplexity: solution.timeComplexity || 'N/A',
+        spaceComplexity: solution.spaceComplexity || 'N/A',
+        explanationMarkdown: solution.explanationMarkdown || '',
+        code: codeText,
+        testCases: Array.isArray(solution.testCases) ? solution.testCases : [],
+      },
+      model: aiRes.model,
+      latencyMs: Date.now() - startedAt,
+      staticDiagnostic,
+    });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Fast coding solver failed.',
+    });
+  }
+});
+
 router.get('/data/notebooks', requireAuth, async (req: AuthRequest, res) => {
   try {
     const u = req.dbUser!;

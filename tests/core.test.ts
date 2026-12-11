@@ -6,7 +6,14 @@ import {
   resolveSafePath,
   sanitizeCsvCell,
 } from '../server/utils/security.ts';
-import { MODEL_REGISTRY, estimateCostUsd, estimateTokens, getModelSpec } from '../server/ai/registry.ts';
+import {
+  MODEL_REGISTRY,
+  estimateCostUsd,
+  estimateTokens,
+  getModelSpec,
+  normalizeLegacyModelId,
+} from '../server/ai/registry.ts';
+import { cosineSimilarity } from '../server/routes/platformCapabilities.ts';
 import { getProviderContextBudget, splitContentMeaningfully } from '../server/ai/contextManager.ts';
 import {
   buildPageAwareChunks,
@@ -111,6 +118,17 @@ test('Builder path validation, secret scanning, and virtual esbuild compilation'
   });
   assert.equal(validBuild.ok, true);
   assert.ok(validBuild.previewHtml.includes('<!doctype html>'));
+
+  const namedExportBuild = await compileVirtualWorkspace({
+    'src/App.tsx': `export function App() { return <div>Named Export App</div>; }`,
+  });
+  assert.equal(namedExportBuild.ok, true, namedExportBuild.logs);
+
+  const mainWithNamedAppBuild = await compileVirtualWorkspace({
+    'src/main.tsx': `import { createRoot } from 'react-dom/client';\nimport App from './App.tsx';\ncreateRoot(document.getElementById('root')!).render(<App />);`,
+    'src/App.tsx': `export const App = () => <main><h1>Ready</h1></main>;`,
+  });
+  assert.equal(mainWithNamedAppBuild.ok, true, mainWithNamedAppBuild.logs);
 
   const invalidBuild = await compileVirtualWorkspace({
     'src/App.tsx': `export default function App() { return <div>Broken`,
@@ -245,4 +263,24 @@ test('Builder auditWorkspaceQuality flags missing SEO/accessibility tags and inj
   });
   assert.equal(built.ok, true);
   assert.ok(built.previewHtml.includes('nexus-builder-runtime-error'));
+  assert.ok(built.previewHtml.includes('nexus-builder-console'));
+});
+
+test('Updated model registry normalization, Three.js/Recharts builder importmap, and cosineSimilarity', async () => {
+  assert.equal(normalizeLegacyModelId('gemini-3.1-flash-lite'), 'gemini-3.5-flash-lite');
+  assert.equal(normalizeLegacyModelId('gemini-nano-banana-2.1'), 'gemini-nano-banana-3');
+  assert.ok(getModelSpec('gemini-decision-1'));
+  assert.ok(getModelSpec('gemini-embedding-2'));
+  assert.ok(getModelSpec('gemini-nano-banana-3'));
+
+  const threeBuild = await compileVirtualWorkspace({
+    'src/App.tsx': `import * as THREE from 'three';\nimport { OrbitControls } from 'three/addons/controls/OrbitControls.js';\nimport { AreaChart, Area, ResponsiveContainer } from 'recharts';\nexport default function App() { const v = new THREE.Vector3(1, 2, 3); void OrbitControls; void AreaChart; void Area; void ResponsiveContainer; return <main>{v.x}</main>; }`,
+  });
+  assert.equal(threeBuild.ok, true, threeBuild.logs);
+  assert.ok(threeBuild.previewHtml.includes('"three":'));
+  assert.ok(threeBuild.previewHtml.includes('"recharts":'));
+
+  assert.equal(cosineSimilarity([1, 0, 0], [1, 0, 0]), 1);
+  assert.equal(cosineSimilarity([1, 0], [0, 1]), 0);
+  assert.ok(cosineSimilarity([1, 2, 3], [2, 4, 6]) > 0.999);
 });

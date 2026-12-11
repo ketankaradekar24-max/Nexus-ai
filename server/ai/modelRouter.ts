@@ -59,14 +59,14 @@ export function selectModelForTask(params: {
     if (!candidates.includes('gemini-4-hydrogen') && isAvailable('gemini-4-hydrogen')) {
       candidates.push('gemini-4-hydrogen');
     }
-    if (!candidates.includes('gemini-3.1-flash-lite') && isAvailable('gemini-3.1-flash-lite')) {
-      candidates.push('gemini-3.1-flash-lite');
+    if (!candidates.includes('gemini-3.5-flash-lite') && isAvailable('gemini-3.5-flash-lite')) {
+      candidates.push('gemini-3.5-flash-lite');
     }
     reason = `${params.agentRole} (${params.complexity}) routed to primary high-reasoning model with fast fallback to minimize failure risk.`;
   } else {
     // Simple/Data/Security/Research extraction tasks prefer lower-cost low-latency model first
-    if (!candidates.includes('gemini-3.1-flash-lite') && isAvailable('gemini-3.1-flash-lite')) {
-      candidates.push('gemini-3.1-flash-lite');
+    if (!candidates.includes('gemini-3.5-flash-lite') && isAvailable('gemini-3.5-flash-lite')) {
+      candidates.push('gemini-3.5-flash-lite');
     }
     if (!candidates.includes('gemini-4-hydrogen') && isAvailable('gemini-4-hydrogen')) {
       candidates.push('gemini-4-hydrogen');

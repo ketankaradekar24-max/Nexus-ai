@@ -146,14 +146,14 @@ test('selectModelForTask routes Planning/Coding to high-reasoning and Simple/Dat
     configuredProviders: providers,
   });
   assert.equal(planningRoute.selectedModel, 'gemini-4-hydrogen');
-  assert.ok(planningRoute.fallbackChain.includes('gemini-3.1-flash-lite'));
+  assert.ok(planningRoute.fallbackChain.includes('gemini-3.5-flash-lite'));
 
   const dataRoute = selectModelForTask({
     agentRole: 'Data',
     complexity: 'simple',
     configuredProviders: providers,
   });
-  assert.equal(dataRoute.selectedModel, 'gemini-3.1-flash-lite');
+  assert.equal(dataRoute.selectedModel, 'gemini-3.5-flash-lite');
   assert.ok(dataRoute.routingReason.includes('cost-efficient'));
 });
 

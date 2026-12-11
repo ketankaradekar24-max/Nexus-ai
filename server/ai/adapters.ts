@@ -9,7 +9,13 @@ import {
   executeAgentTool,
   type AgentStepEvent,
 } from './agentEngine.ts';
-import { estimateCostUsd, estimateTokens, getModelSpec, type ProviderId } from './registry.ts';
+import {
+  estimateCostUsd,
+  estimateTokens,
+  getModelSpec,
+  normalizeLegacyModelId,
+  type ProviderId,
+} from './registry.ts';
 
 export interface ChatTurnInput {
   role: 'user' | 'assistant' | 'system';
@@ -189,12 +195,12 @@ export function normalizeProviderError(err: unknown, modelId: string): string {
   }
   if (/RESOURCE_EXHAUSTED|429|rate limit/i.test(msg)) {
     if (modelId === 'gemini-4-hydrogen') {
-      return 'Rate or quota limit reached for Gemini 4 Hydrogen (429). Wait ~30–60s and retry, try Gemini 3.1 Flash Lite, or configure another provider in Settings.';
+      return 'Rate or quota limit reached for Gemini 4 Hydrogen (429). Wait ~30–60s and retry, try Gemini 3.5 Flash Lite, or configure another provider in Settings.';
     }
-    if (modelId === 'gemini-3.1-flash-lite') {
-      return 'Rate or quota limit reached for Gemini 3.1 Flash Lite (429). Your Gemini API key quota is temporarily exhausted — wait ~60s before retrying or use a billing-enabled key.';
+    if (modelId === 'gemini-3.5-flash-lite' || modelId === 'gemini-3.1-flash-lite') {
+      return 'Rate or quota limit reached for Gemini 3.5 Flash Lite (429). Your Gemini API key quota is temporarily exhausted — wait ~60s before retrying or use a billing-enabled key.';
     }
-    return `Rate or quota limit reached for ${modelId} (429). Wait briefly before retrying or switch to Gemini 4 Hydrogen / Gemini 3.1 Flash Lite.`;
+    return `Rate or quota limit reached for ${modelId} (429). Wait briefly before retrying or switch to Gemini 4 Hydrogen / Gemini 3.5 Flash Lite.`;
   }
   if (/NOT_FOUND|404/i.test(msg)) {
     return `Model "${modelId}" is unavailable on the selected provider.`;
@@ -232,8 +238,9 @@ function mapGeminiThinkingLevel(
   level?: 'low' | 'medium' | 'high' | 'xhigh',
 ): ThinkingLevel | undefined {
   if (!level) return undefined;
+  const resolved = normalizeLegacyModelId(modelId);
   if (level === 'xhigh') {
-    if (modelId === 'gemini-4-hydrogen' || modelId === 'gemini-4-neon') {
+    if (resolved === 'gemini-4-hydrogen' || resolved === 'gemini-4-neon' || resolved === 'gemini-4-carbon') {
       return ThinkingLevel.XHIGH;
     }
     return ThinkingLevel.HIGH;
@@ -248,6 +255,7 @@ async function streamGemini(
   callbacks: StreamCallbacks,
 ): Promise<GenerateResult> {
   const startedAt = Date.now();
+  const resolvedModelId = normalizeLegacyModelId(options.modelId);
   const ai = createGeminiClient();
   const contents: Content[] = options.messages
     .filter((m) => m.role !== 'system')
@@ -276,7 +284,7 @@ async function streamGemini(
       };
     });
 
-  const thinkingLevel = mapGeminiThinkingLevel(options.modelId, options.thinkingLevel);
+  const thinkingLevel = mapGeminiThinkingLevel(resolvedModelId, options.thinkingLevel);
   const baseConfig: Record<string, unknown> = {};
   if (options.systemInstruction?.trim()) {
     baseConfig.systemInstruction = options.systemInstruction.trim();
@@ -340,7 +348,7 @@ async function streamGemini(
       const turnResp = await withRetry(
         () =>
           ai.models.generateContent({
-            model: options.modelId,
+            model: resolvedModelId,
             contents: workingContents,
             config: agentConfig,
           }),
@@ -389,9 +397,9 @@ async function streamGemini(
           toolCalls: toolCallsLog,
           inputTokens: promptTokens,
           outputTokens: candidateTokens,
-          estimatedCostUsd: estimateCostUsd(options.modelId, promptTokens, candidateTokens),
+          estimatedCostUsd: estimateCostUsd(resolvedModelId, promptTokens, candidateTokens),
           provider: 'gemini',
-          model: options.modelId,
+          model: resolvedModelId,
           latencyMs: Date.now() - startedAt,
         };
       }
@@ -452,7 +460,7 @@ async function streamGemini(
   const stream = await withRetry(
     () =>
       ai.models.generateContentStream({
-        model: options.modelId,
+        model: resolvedModelId,
         contents: workingContents,
         config: streamConfig,
       }),
@@ -500,9 +508,9 @@ async function streamGemini(
     toolCalls: toolCallsLog,
     inputTokens: promptTokens,
     outputTokens: candidateTokens,
-    estimatedCostUsd: estimateCostUsd(options.modelId, promptTokens, candidateTokens),
+    estimatedCostUsd: estimateCostUsd(resolvedModelId, promptTokens, candidateTokens),
     provider: 'gemini',
-    model: options.modelId,
+    model: resolvedModelId,
     latencyMs: Date.now() - startedAt,
   };
 }
@@ -730,11 +738,11 @@ export async function generateChatStream(
           !options.signal?.aborted &&
           options.modelId === 'gemini-4-hydrogen'
         ) {
-          activeModel = 'gemini-3.1-flash-lite';
+          activeModel = 'gemini-3.5-flash-lite';
           callbacks.onAgentStep?.({
             step: 0,
             tool: 'model_fallback',
-            detail: 'Gemini 4 Hydrogen rate-limited — automatically switched to Gemini 3.1 Flash Lite.',
+            detail: 'Gemini 4 Hydrogen rate-limited — automatically switched to Gemini 3.5 Flash Lite.',
             status: 'done',
           });
           result = await streamGemini(
@@ -788,6 +796,7 @@ export async function generateTextUnary(params: {
   modelId?: string;
   prompt: string;
   systemInstruction?: string;
+  thinkingLevel?: 'low' | 'medium' | 'high' | 'xhigh';
   feature?: 'chat' | 'research' | 'builder' | 'docs' | 'coding';
 }): Promise<GenerateResult> {
   let collected = '';
@@ -797,6 +806,7 @@ export async function generateTextUnary(params: {
       modelId: params.modelId ?? 'gemini-4-hydrogen',
       messages: [{ role: 'user', content: params.prompt }],
       systemInstruction: params.systemInstruction,
+      thinkingLevel: params.thinkingLevel,
       feature: params.feature,
     },
     {

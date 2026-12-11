@@ -846,7 +846,7 @@ router.post('/chat/stream', requireAuth, async (req: AuthRequest, res) => {
               .join('\n')}`;
             const sumRes = await generateTextUnary({
               userId: u.id,
-              modelId: 'gemini-3.1-flash-lite',
+              modelId: 'gemini-3.5-flash-lite',
               prompt: summaryPrompt,
             });
             if (sumRes.text.trim()) {
@@ -872,7 +872,7 @@ router.post('/chat/stream', requireAuth, async (req: AuthRequest, res) => {
             const memPrompt = `Extract at most 1 durable, non-sensitive user fact or preference (role, tech stack, language, ongoing project, formatting preference) from this user prompt. Return ONLY JSON: {"candidate": string | null, "category": "preference" | "profile" | "project"}. Never store passwords, secrets, or temporary tasks.\n\nUser prompt: ${body.message.slice(0, 1000)}`;
             const memRes = await generateTextUnary({
               userId: u.id,
-              modelId: 'gemini-3.1-flash-lite',
+              modelId: 'gemini-3.5-flash-lite',
               prompt: memPrompt,
             });
             const cleaned = memRes.text.replace(/```json|```/g, '').trim();
