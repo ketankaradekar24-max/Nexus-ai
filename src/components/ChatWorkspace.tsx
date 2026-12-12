@@ -102,6 +102,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const [editingMsgId, setEditingMsgId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState('');
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [pdfExporting, setPdfExporting] = useState(false);
   const [expandedThinking, setExpandedThinking] = useState<Record<number, boolean>>({});
   const [expandedTools, setExpandedTools] = useState<Record<number, boolean>>({});
 
@@ -654,6 +655,43 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const exportChatPdf = async () => {
+    if (!conv || pdfExporting || activeMessages.length === 0) return;
+    setPdfExporting(true);
+    setErrorMsg(null);
+    try {
+      const md = activeMessages
+        .map((m) => `## ${m.role === 'user' ? 'User' : `Assistant (${m.model || conv.model})`}\n\n${m.content}`)
+        .join('\n\n---\n\n');
+      const res = await apiFetch('/api/pdfs/render', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: conv.title || `Conversation #${conv.id}`,
+          subtitle: `Exported from NEXUS AI · Model: ${conv.model}`,
+          markdown: md,
+          sourceType: 'chat_export',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || 'PDF export failed.');
+      }
+      const dlRes = await apiFetch(`/api/pdfs/${json.pdf.id}/download`);
+      if (!dlRes.ok) throw new Error('Failed to download exported PDF.');
+      const blob = await dlRes.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = json.pdf.fileName || `nexus-ai-chat-${conv.id}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'PDF export failed.');
+    } finally {
+      setPdfExporting(false);
+    }
+  };
+
   const starterPrompts = [
     'Design a PostgreSQL schema for a multi-tenant SaaS billing engine and explain isolation trade-offs.',
     'Search current TypeScript 7 compiler developments and summarize key changes with citations.',
@@ -764,6 +802,15 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export MD</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void exportChatPdf()}
+              disabled={pdfExporting || activeMessages.length === 0}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+            >
+              <FileText className="w-3.5 h-3.5 text-teal-500" />
+              <span>{pdfExporting ? 'Rendering...' : 'Export PDF'}</span>
             </button>
             <button
               type="button"

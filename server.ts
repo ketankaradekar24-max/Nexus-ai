@@ -13,9 +13,12 @@ import filesRouter from './server/routes/files.ts';
 import imagesRouter from './server/routes/images.ts';
 import memoryRouter from './server/routes/memory.ts';
 import orchestratorRouter from './server/routes/orchestrator.ts';
+import pdfCreatorRouter from './server/routes/pdfCreator.ts';
 import platformCapabilitiesRouter from './server/routes/platformCapabilities.ts';
 import projectsRouter from './server/routes/projects.ts';
+import promptStudioRouter from './server/routes/promptStudio.ts';
 import researchRouter from './server/routes/research.ts';
+import universalRouter from './server/routes/universal.ts';
 import voiceRouter from './server/routes/voice.ts';
 import { attachLiveVoiceGateway } from './server/voiceLiveWs.ts';
 
@@ -68,6 +71,9 @@ async function startServer() {
   app.use('/api', voiceRouter);
   app.use('/api', codingAndDataRouter);
   app.use('/api', orchestratorRouter);
+  app.use('/api', universalRouter);
+  app.use('/api', pdfCreatorRouter);
+  app.use('/api', promptStudioRouter);
   app.use('/api', platformCapabilitiesRouter);
   app.use('/api', adminAndEvalsRouter);
 

@@ -1,5 +1,6 @@
 export type WorkspaceView =
   | 'chat'
+  | 'universal'
   | 'orchestrator'
   | 'challenges'
   | 'research'
@@ -8,6 +9,8 @@ export type WorkspaceView =
   | 'voice'
   | 'docs-data'
   | 'coding'
+  | 'pdf-studio'
+  | 'prompt-studio'
   | 'projects'
   | 'memory'
   | 'saved'

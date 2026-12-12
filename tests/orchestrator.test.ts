@@ -194,10 +194,10 @@ test('TOOL_REGISTRY enforces HITL approval, SSRF blocking, and deterministic too
   assert.equal(ssrfBlocked.status, 'failed');
 });
 
-test('10-suite 20-case evaluation framework includes all categories and offline deterministic benchmarks pass', async () => {
-  assert.equal(EVAL_SUITES.length, 10);
+test('Expanded evaluation framework includes all categories and offline deterministic benchmarks pass', async () => {
+  assert.ok(EVAL_SUITES.length >= 14);
   const totalCases = EVAL_SUITES.reduce((acc, s) => acc + s.cases.length, 0);
-  assert.equal(totalCases, 20);
+  assert.ok(totalCases >= 26);
 
   const deterministicTypes = [
     'builder_compile',
@@ -213,6 +213,12 @@ test('10-suite 20-case evaluation framework includes all categories and offline 
     'challenge_output_validation',
     'unauthorized_action_block',
     'tool_failure_recovery',
+    'math_symbolic_deterministic',
+    'universal_routing_deterministic',
+    'puzzle_csp_deterministic',
+    'differential_coding_deterministic',
+    'pdf_creation_deterministic',
+    'prompt_studio_deterministic',
   ] as const;
 
   for (const t of deterministicTypes) {

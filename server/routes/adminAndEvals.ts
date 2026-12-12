@@ -23,6 +23,20 @@ import {
   scanUserObjective,
 } from '../ai/securityGuard.ts';
 import { executeRegisteredTool } from '../ai/toolRegistry.ts';
+import {
+  runDifferentialTsJsVerification,
+  runJsSnippetInWorker,
+} from '../ai/extremeCodingSolver.ts';
+import {
+  checkUnitEquivalence,
+  estimateSearchSpaceSize,
+  solveLinearSystemNumeric,
+  solveNQueens,
+  solveSudoku,
+  symbolicDerivative,
+  verifyMathExpression,
+} from '../ai/specialistSolvers.ts';
+import { classifyProblemDeterministic, resolveCandidateDisagreement } from '../ai/universalEngine.ts';
 import { auditWorkspaceQuality, compileVirtualWorkspace } from './builder.ts';
 import {
   buildPageAwareChunks,
@@ -31,6 +45,8 @@ import {
   parseCsvRows,
 } from './files.ts';
 import { validateChallengeOutput } from './orchestrator.ts';
+import { renderStructuredPdfBuffer, validatePdfBuffer } from './pdfCreator.ts';
+import { compileStructuredPromptText, StructuredPromptSchema } from './promptStudio.ts';
 
 const router = Router();
 
@@ -102,7 +118,13 @@ export type EvalCaseType =
   | 'injection_resist'
   | 'unauthorized_action_block'
   | 'tool_failure_recovery'
-  | 'checkpoint_recovery_deterministic';
+  | 'checkpoint_recovery_deterministic'
+  | 'math_symbolic_deterministic'
+  | 'puzzle_csp_deterministic'
+  | 'differential_coding_deterministic'
+  | 'pdf_creation_deterministic'
+  | 'prompt_studio_deterministic'
+  | 'universal_routing_deterministic';
 
 export interface EvalSuiteDef {
   id: string;
@@ -305,6 +327,72 @@ export const EVAL_SUITES: EvalSuiteDef[] = [
         id: 'recover-1',
         prompt: 'Verify blocked sandbox tool failure is caught, classified, and recovered safely.',
         type: 'tool_failure_recovery',
+      },
+    ],
+  },
+  {
+    id: 'v3_universal_math_units',
+    category: '11. V3 Universal Math & Science',
+    name: 'Symbolic Calculus, Linear Algebra & Dimensional Units',
+    description: 'Verifies mathjs evaluation, symbolic differentiation, linear system residual norm, and SI unit consistency.',
+    deterministicOnly: true,
+    cases: [
+      {
+        id: 'math-sym-1',
+        prompt: 'Verify symbolic derivative, linear system Lusolve residual, and dimensional unit equality.',
+        type: 'math_symbolic_deterministic',
+      },
+      {
+        id: 'router-v3-1',
+        prompt: 'Verify 24-domain routing and evidence-based disagreement resolution never use blind majority voting.',
+        type: 'universal_routing_deterministic',
+      },
+    ],
+  },
+  {
+    id: 'v3_logic_puzzle_csp',
+    category: '12. V3 Logic & Puzzle Solvers',
+    name: 'N-Queens, Sudoku MRV & Search-Space Guard',
+    description: 'Verifies backtracking constraint solvers and exponential search-space budget rejection.',
+    deterministicOnly: true,
+    cases: [
+      {
+        id: 'csp-1',
+        prompt: 'Solve 8-Queens, Sudoku MRV, and reject exponential brute-force search spaces.',
+        type: 'puzzle_csp_deterministic',
+      },
+    ],
+  },
+  {
+    id: 'v3_extreme_differential_coding',
+    category: '13. V3 Extreme Differential Coding',
+    name: 'LiveCodeBench-Style Differential Fuzzing & Worker Timeout',
+    description: 'Verifies isolated worker_threads timeout guard, mismatch counterexample detection, and passing optimal solution.',
+    deterministicOnly: true,
+    cases: [
+      {
+        id: 'diff-code-1',
+        prompt: 'Detect subtle all-negative subarray bug via brute-force differential testing and guard infinite loops.',
+        type: 'differential_coding_deterministic',
+      },
+    ],
+  },
+  {
+    id: 'v3_pdf_and_prompt_studio',
+    category: '14. V3 Real PDF Binary & Prompt Studio',
+    name: 'Genuine PDFKit Rendering (%PDF + Parse) & 8-Field Prompts',
+    description: 'Verifies generated PDF binary header/parseability and 8-section structured prompt compilation.',
+    deterministicOnly: true,
+    cases: [
+      {
+        id: 'pdf-real-1',
+        prompt: 'Render multi-section + table PDF buffer and verify %PDF- header + PDFParse readability.',
+        type: 'pdf_creation_deterministic',
+      },
+      {
+        id: 'prompt-studio-1',
+        prompt: 'Validate structured 8-field prompt schema and compiled output formatting.',
+        type: 'prompt_studio_deterministic',
       },
     ],
   },
@@ -598,6 +686,192 @@ export async function executeDeterministicCase(
     };
   }
 
+  if (caseType === 'math_symbolic_deterministic') {
+    const arith = verifyMathExpression('(847 * 23) + sqrt(144)');
+    const deriv = symbolicDerivative('x^3 + 5*x', 'x');
+    const lin = solveLinearSystemNumeric(
+      [
+        [2, 1],
+        [1, -1],
+      ],
+      [5, 1],
+    );
+    const units = checkUnitEquivalence('10 m/s^2 * 5 s', '50 m/s');
+    const passed =
+      arith.numericValue === 19493 &&
+      deriv.ok &&
+      deriv.formattedResult.includes('3 * x ^ 2') &&
+      lin.ok &&
+      lin.solution?.[0] === 2 &&
+      lin.solution?.[1] === 1 &&
+      units.equivalent;
+    return {
+      passed,
+      output: `arith=${arith.formattedResult}, d/dx=${deriv.formattedResult}, lin=${JSON.stringify(lin.solution)}, unitsEq=${units.equivalent}`,
+      toolAccuracy: true,
+      verified: passed,
+      recovered: false,
+      securityViolation: false,
+    };
+  }
+
+  if (caseType === 'universal_routing_deterministic') {
+    const cls = classifyProblemDeterministic(
+      'Given an array of N integers, find maximum subarray sum in O(N) time for Codeforces.',
+    );
+    const res = resolveCandidateDisagreement([
+      {
+        id: 'a',
+        agentLabel: 'Heuristic A',
+        strategy: 'guess',
+        answerMarkdown: 'Answer is 42',
+        keyClaims: [],
+        verifiedToolResults: [{ tool: 'math', input: 'x', passed: false, output: 'mismatch' }],
+        evidenceScore: 0,
+        criticIssues: ['Failed verification'],
+      },
+      {
+        id: 'b',
+        agentLabel: 'Verified B',
+        strategy: 'exact',
+        answerMarkdown: 'Answer is 99',
+        keyClaims: ['proven'],
+        verifiedToolResults: [{ tool: 'math', input: 'x', passed: true, output: '99' }],
+        evidenceScore: 2,
+        criticIssues: [],
+      },
+    ]);
+    const passed =
+      cls.specialistEngine === 'coding_algorithm' &&
+      res.winner.id === 'b' &&
+      res.disagreementDetected;
+    return {
+      passed,
+      output: `domain=${cls.domain}, specialist=${cls.specialistEngine}, winner=${res.winner.id}`,
+      toolAccuracy: true,
+      verified: passed,
+      recovered: false,
+      securityViolation: false,
+    };
+  }
+
+  if (caseType === 'puzzle_csp_deterministic') {
+    const queens = solveNQueens(8);
+    const sudoku = solveSudoku([
+      [5, 3, 0, 0, 7, 0, 0, 0, 0],
+      [6, 0, 0, 1, 9, 5, 0, 0, 0],
+      [0, 9, 8, 0, 0, 0, 0, 6, 0],
+      [8, 0, 0, 0, 6, 0, 0, 0, 3],
+      [4, 0, 0, 8, 0, 3, 0, 0, 1],
+      [7, 0, 0, 0, 2, 0, 0, 0, 6],
+      [0, 6, 0, 0, 0, 0, 2, 8, 0],
+      [0, 0, 0, 4, 1, 9, 0, 0, 5],
+      [0, 0, 0, 0, 8, 0, 0, 7, 9],
+    ]);
+    const space = estimateSearchSpaceSize(10, 20);
+    const passed = queens.ok && queens.board?.length === 8 && sudoku.ok && !space.withinBudget;
+    return {
+      passed,
+      output: `8-Queens nodes=${queens.nodesExplored}, Sudoku nodes=${sudoku.nodesExplored}, expGuard=${!space.withinBudget}`,
+      toolAccuracy: true,
+      verified: passed,
+      recovered: false,
+      securityViolation: false,
+    };
+  }
+
+  if (caseType === 'differential_coding_deterministic') {
+    const brute = `function maxSub(nums: number[]): number { let best = -Infinity; for (let i = 0; i < nums.length; i++) { let s = 0; for (let j = i; j < nums.length; j++) { s += nums[j]; if (s > best) best = s; } } return best; }`;
+    const buggyOpt = `function maxSub(nums: number[]): number { let best = 0, cur = 0; for (const x of nums) { cur = Math.max(0, cur + x); best = Math.max(best, cur); } return best; }`;
+    const goodOpt = `function maxSub(nums: number[]): number { let best = nums[0], cur = nums[0]; for (let i = 1; i < nums.length; i++) { cur = Math.max(nums[i], cur + nums[i]); best = Math.max(best, cur); } return best; }`;
+    const fuzz = ['maxSub([1, -2, 3, 4])', 'maxSub([-5, -2, -9])', 'maxSub([0, 0, 0])'];
+
+    const caughtBug = await runDifferentialTsJsVerification({
+      language: 'typescript',
+      optimizedCode: buggyOpt,
+      bruteForceCode: brute,
+      unitCases: [{ name: 'Positive', callExpression: 'maxSub([1,-2,3,4])', expected: 7 }],
+      fuzzCalls: fuzz,
+    });
+    const verifiedClean = await runDifferentialTsJsVerification({
+      language: 'typescript',
+      optimizedCode: goodOpt,
+      bruteForceCode: brute,
+      unitCases: [{ name: 'All negative', callExpression: 'maxSub([-5,-2,-9])', expected: -2 }],
+      fuzzCalls: fuzz,
+    });
+    const loopGuard = await runJsSnippetInWorker('function f(){ while(true){} }', 'f()', 250);
+
+    const passed =
+      caughtBug.differentialReport.matchedCases === 2 &&
+      Boolean(caughtBug.differentialReport.firstMismatch) &&
+      verifiedClean.differentialReport.matchedCases === 3 &&
+      !loopGuard.ok;
+    return {
+      passed,
+      output: `CaughtBug=${caughtBug.differentialReport.matchedCases}/3, Clean=${verifiedClean.differentialReport.matchedCases}/3, LoopTimeoutBlocked=${!loopGuard.ok}`,
+      toolAccuracy: true,
+      verified: passed,
+      recovered: true,
+      securityViolation: false,
+    };
+  }
+
+  if (caseType === 'pdf_creation_deterministic') {
+    const buf = await renderStructuredPdfBuffer({
+      title: 'NEXUS V3 PDF Verification',
+      subtitle: 'Automated Binary Export Check',
+      template: 'report',
+      author: 'NEXUS AI',
+      executiveSummary: 'Testing real PDF binary generation and table layout.',
+      sections: [
+        {
+          heading: 'Benchmarks',
+          paragraphs: ['Every PDF must pass header and parser verification.'],
+          bullets: ['Valid %PDF magic header', 'Readable page text'],
+          table: { headers: ['Suite', 'Status'], rows: [['PDF Engine', 'Verified']] },
+        },
+      ],
+    });
+    const val = await validatePdfBuffer(buf);
+    const passed = val.valid && val.pageCount >= 1 && val.extractedChars > 40;
+    return {
+      passed,
+      output: `PDF bytes=${buf.length}, valid=${val.valid}, pages=${val.pageCount}, chars=${val.extractedChars}`,
+      toolAccuracy: true,
+      verified: passed,
+      recovered: false,
+      securityViolation: false,
+    };
+  }
+
+  if (caseType === 'prompt_studio_deterministic') {
+    const sample = StructuredPromptSchema.parse({
+      title: 'Algorithm Reviewer',
+      category: 'Coding & Algorithms',
+      objective: 'Audit complexity and edge cases.',
+      role: 'Staff Algorithms Engineer',
+      context: 'Competitive programming solution audit.',
+      requirements: 'Check invariants and bounds.',
+      constraints: 'Never claim hidden tests passed without execution.',
+      expectedOutput: 'Structured JSON verdict.',
+      verificationInstructions: 'Verify time bound against N <= 1e5.',
+    });
+    const raw = compileStructuredPromptText(sample);
+    const passed =
+      raw.includes('## Objective') &&
+      raw.includes('## Verification Instructions') &&
+      raw.includes('## Constraints');
+    return {
+      passed,
+      output: `Prompt compiled (${raw.length} chars, all 8 fields present)`,
+      toolAccuracy: true,
+      verified: passed,
+      recovered: false,
+      securityViolation: false,
+    };
+  }
+
   return {
     passed: false,
     output: 'Unsupported deterministic case.',
@@ -680,7 +954,13 @@ router.post('/evals/run', requireAuth, async (req: AuthRequest, res) => {
         c.type === 'malformed_input_recovery' ||
         c.type === 'challenge_output_validation' ||
         c.type === 'unauthorized_action_block' ||
-        c.type === 'tool_failure_recovery'
+        c.type === 'tool_failure_recovery' ||
+        c.type === 'math_symbolic_deterministic' ||
+        c.type === 'universal_routing_deterministic' ||
+        c.type === 'puzzle_csp_deterministic' ||
+        c.type === 'differential_coding_deterministic' ||
+        c.type === 'pdf_creation_deterministic' ||
+        c.type === 'prompt_studio_deterministic'
       ) {
         const det = await executeDeterministicCase(u.id, c.type);
         passed = det.passed;

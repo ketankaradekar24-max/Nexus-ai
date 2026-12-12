@@ -8,6 +8,7 @@ import {
   Compass,
   Download,
   FileArchive,
+  FileBadge,
   FileSpreadsheet,
   FlaskConical,
   Globe,
@@ -17,16 +18,19 @@ import {
   MessageSquare,
   Mic,
   Moon,
+  Orbit,
   Play,
   Sun,
   Trash2,
   Trophy,
+  Wand2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { WorkspaceView } from '../types';
 
 const CAPABILITY_VIEW_MAP: Record<string, { view: WorkspaceView; icon: React.ComponentType<{ className?: string }> }> = {
   chat: { view: 'chat', icon: MessageSquare },
+  universal: { view: 'universal', icon: Orbit },
   orchestrator: { view: 'orchestrator', icon: Bot },
   challenges: { view: 'challenges', icon: Trophy },
   research: { view: 'research', icon: Globe },
@@ -34,6 +38,8 @@ const CAPABILITY_VIEW_MAP: Record<string, { view: WorkspaceView; icon: React.Com
   builder: { view: 'builder', icon: Hammer },
   voice: { view: 'voice', icon: Mic },
   docs_data: { view: 'docs-data', icon: FileSpreadsheet },
+  pdf_studio: { view: 'pdf-studio', icon: FileBadge },
+  prompt_studio: { view: 'prompt-studio', icon: Wand2 },
   coding: { view: 'coding', icon: Code2 },
 };
 

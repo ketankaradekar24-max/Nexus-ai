@@ -411,6 +411,73 @@ export const auditLogs = pgTable(
   (table) => [index('idx_audit_created').on(table.createdAt)],
 );
 
+export const universalRuns = pgTable(
+  'universal_runs',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    problem: text('problem').notNull(),
+    domain: text('domain').notNull(),
+    specialistEngine: text('specialist_engine').notNull(),
+    difficulty: text('difficulty').default('high').notNull(),
+    computeBudget: text('compute_budget').default('balanced').notNull(),
+    status: text('status').default('completed').notNull(),
+    analystJson: jsonb('analyst_json').$type<Record<string, unknown>>().default({}).notNull(),
+    candidatesJson: jsonb('candidates_json').$type<unknown[]>().default([]).notNull(),
+    verificationJson: jsonb('verification_json').$type<Record<string, unknown>>().default({}).notNull(),
+    traceJson: jsonb('trace_json').$type<unknown[]>().default([]).notNull(),
+    finalAnswerMarkdown: text('final_answer_markdown').default('').notNull(),
+    confidence: numeric('confidence', { precision: 5, scale: 3 }).default('0.500').notNull(),
+    durationMs: integer('duration_ms').default(0).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('idx_universal_runs_user').on(table.userId, table.createdAt)],
+);
+
+export const generatedPdfs = pgTable(
+  'generated_pdfs',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    title: text('title').notNull(),
+    template: text('template').default('report').notNull(),
+    filePath: text('file_path').notNull(),
+    fileSizeBytes: integer('file_size_bytes').default(0).notNull(),
+    pageCount: integer('page_count').default(1).notNull(),
+    validated: boolean('validated').default(false).notNull(),
+    documentJson: jsonb('document_json').$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('idx_generated_pdfs_user').on(table.userId, table.createdAt)],
+);
+
+export const savedPrompts = pgTable(
+  'saved_prompts',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    category: text('category').notNull(),
+    title: text('title').notNull(),
+    objective: text('objective').default('').notNull(),
+    role: text('role').default('').notNull(),
+    context: text('context').default('').notNull(),
+    requirements: text('requirements').default('').notNull(),
+    constraints: text('constraints').default('').notNull(),
+    expectedOutput: text('expected_output').default('').notNull(),
+    verificationInstructions: text('verification_instructions').default('').notNull(),
+    rawText: text('raw_text').default('').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('idx_saved_prompts_user').on(table.userId, table.updatedAt)],
+);
+
 export const usersRelations = relations(users, ({ many }) => ({
   apiKeys: many(userApiKeys),
   projects: many(projects),
@@ -423,6 +490,9 @@ export const usersRelations = relations(users, ({ many }) => ({
   agentRuns: many(agentRuns),
   challengeSpecs: many(challengeSpecs),
   usageLogs: many(usageLogs),
+  universalRuns: many(universalRuns),
+  generatedPdfs: many(generatedPdfs),
+  savedPrompts: many(savedPrompts),
 }));
 
 export const conversationsRelations = relations(conversations, ({ one, many }) => ({

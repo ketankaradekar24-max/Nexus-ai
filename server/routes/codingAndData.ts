@@ -6,10 +6,16 @@ import { db } from '../../src/db/index.ts';
 import { analysisNotebooks, uploadedFiles } from '../../src/db/schema.ts';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import { generateTextUnary } from '../ai/adapters.ts';
+import { solveExtremeCodingProblem } from '../ai/extremeCodingSolver.ts';
+import { detectSandboxCapabilities } from '../ai/specialistSolvers.ts';
 import { sanitizeCsvCell } from '../utils/security.ts';
 import { parseCsvRows } from './files.ts';
 
 const router = Router();
+
+router.get('/coding/capabilities', requireAuth, (_req, res) => {
+  res.json({ sandbox: detectSandboxCapabilities() });
+});
 
 const codingAssistSchema = z.object({
   mode: z.enum(['generate', 'explain', 'debug', 'refactor', 'review', 'tests']),
@@ -250,6 +256,36 @@ ${problem}`;
   } catch (err) {
     res.status(400).json({
       error: err instanceof Error ? err.message : 'Fast coding solver failed.',
+    });
+  }
+});
+
+const extremeSolveSchema = z.object({
+  problem: z.string().min(4).max(20000),
+  language: z.string().max(40).optional().default('typescript'),
+  model: z.string().max(120).optional(),
+  computeBudget: z.enum(['fast', 'balanced', 'deep']).optional().default('balanced'),
+});
+
+router.post('/coding/extreme-solve', requireAuth, async (req: AuthRequest, res) => {
+  const parsed = extremeSolveSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Provide the algorithmic problem statement to solve.' });
+    return;
+  }
+
+  try {
+    const result = await solveExtremeCodingProblem({
+      userId: req.dbUser!.id,
+      problem: parsed.data.problem,
+      language: parsed.data.language,
+      model: parsed.data.model || 'gemini-4-hydrogen',
+      computeBudget: parsed.data.computeBudget,
+    });
+    res.json({ result });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Extreme coding solver failed.',
     });
   }
 });

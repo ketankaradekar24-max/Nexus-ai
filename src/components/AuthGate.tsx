@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { googleOAuthClientId } from '../lib/firebase';
+import { NexusEmblem, NexusLoginHero } from './NexusEmblem';
 
 declare global {
   interface Window {
@@ -101,8 +102,8 @@ export const AuthGate: React.FC = () => {
   const pillars = [
     {
       icon: Layers,
-      title: 'Multi-Model Reasoning',
-      desc: 'Stream across Gemini 4, OpenAI, Anthropic, xAI, and local Ollama models with branching history.',
+      title: 'Universal & Multi-Model Reasoning',
+      desc: 'Route across 24 domains & 11 specialist engines with Gemini 4, OpenAI, Anthropic, xAI, and Ollama.',
     },
     {
       icon: Globe,
@@ -111,18 +112,18 @@ export const AuthGate: React.FC = () => {
     },
     {
       icon: ImageIcon,
-      title: 'Image Studio & Visual Q&A',
-      desc: 'Text-to-image, reference editing, aspect presets, prompt enhancement, and visual inspection.',
+      title: 'Image Studio & Real PDF Export',
+      desc: 'Studio image/video generation plus validated binary .pdf report, table, and invoice creation.',
     },
     {
       icon: Code2,
-      title: 'Autonomous App Builder',
-      desc: 'Generate runnable React + TypeScript workspaces with isolated bundling, checkpoints, and ZIP export.',
+      title: 'Extreme Coding & App Builder',
+      desc: '10-step algorithmic solver with differential brute-force fuzzing plus isolated React workspace builder.',
     },
     {
       icon: FileSearch,
-      title: 'Document & Data Intelligence',
-      desc: 'Extract PDF, DOCX, XLSX, CSV, PPTX, and code; profile datasets and chart trends safely.',
+      title: 'Document, Data & Prompt Studio',
+      desc: 'Extract PDF/DOCX/XLSX/CSV, run statistical checks, and engineer 8-field verified prompts.',
     },
     {
       icon: Mic,
@@ -132,11 +133,14 @@ export const AuthGate: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F8F8F7] dark:bg-[#0D0E12] text-[#14151A] dark:text-[#F2F2F0] flex flex-col justify-between px-6 py-10">
+    <div className="min-h-screen bg-[#0D0E12] text-[#F2F2F0] flex flex-col justify-between px-6 py-8">
       <header className="max-w-6xl w-full mx-auto flex items-center justify-between">
-        <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
-          NEXUS AI
-        </span>
+        <div className="flex items-center gap-2.5">
+          <NexusEmblem size="sm" />
+          <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
+            NEXUS AI
+          </span>
+        </div>
         <button
           type="button"
           onClick={signInWithGoogle}
@@ -148,24 +152,14 @@ export const AuthGate: React.FC = () => {
         </button>
       </header>
 
-      <main className="max-w-5xl w-full mx-auto my-12">
-        <div className="max-w-2xl">
-          <p className="text-xs font-medium tracking-wide text-neutral-500 dark:text-neutral-400 mb-3">
-            Independent Multi-Model AI Workspace
-          </p>
-          <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.12] text-balance">
-            Reason, research, design, and build software in one unified environment.
-          </h1>
-          <p className="mt-4 text-base text-neutral-600 dark:text-neutral-400 leading-relaxed max-w-xl">
-            NEXUS AI brings together streaming multi-provider chat, autonomous tool calling, grounded web research, studio image generation, document analysis, live voice, and an isolated application builder backed by PostgreSQL persistence.
-          </p>
-
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+      <main className="max-w-6xl w-full mx-auto my-8 space-y-8">
+        <NexusLoginHero>
+          <div className="flex flex-col gap-3 min-w-[240px]">
             <button
               type="button"
               onClick={signInWithGoogle}
               disabled={signingIn}
-              className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
               {signingIn ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -176,43 +170,42 @@ export const AuthGate: React.FC = () => {
             </button>
             <div
               ref={gsiBtnRef}
-              className={gsiReady ? 'inline-flex items-center' : 'hidden'}
+              className={gsiReady ? 'inline-flex items-center justify-center' : 'hidden'}
               aria-label="Google Identity Sign-In"
             />
             <a
               href={typeof window !== 'undefined' ? window.location.href : '/'}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800/70 text-xs font-medium text-neutral-700 dark:text-neutral-200 whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-neutral-700 hover:bg-neutral-800/70 text-xs font-medium text-neutral-200 whitespace-nowrap"
               title="If an embedded browser frame blocks sign-in popups, open NEXUS AI in a standalone tab"
             >
-              <ExternalLink className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+              <ExternalLink className="w-3.5 h-3.5 text-teal-400" />
               <span>Open in new tab</span>
             </a>
-          </div>
-
-          <div className="mt-3 inline-flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-            <ShieldCheck className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-            <span>Encrypted BYOK key vault · Per-user isolated workspace</span>
-          </div>
-
-          {authError && (
-            <div className="mt-4 p-3.5 rounded-xl border border-red-500/30 bg-red-500/10 text-sm text-red-700 dark:text-red-300 space-y-2.5">
-              <p>{authError}</p>
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <a
-                  href={typeof window !== 'undefined' ? window.location.href : '/'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 font-medium text-teal-700 dark:text-teal-300 hover:underline"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Open app in a new tab</span>
-                </a>
-              </div>
+            <div className="inline-flex items-center justify-center gap-1.5 text-[11px] text-neutral-400">
+              <ShieldCheck className="w-3.5 h-3.5 text-teal-400" />
+              <span>Encrypted BYOK · Isolated Workspace</span>
             </div>
-          )}
-        </div>
+          </div>
+        </NexusLoginHero>
+
+        {authError && (
+          <div className="p-3.5 rounded-xl border border-red-500/30 bg-red-500/10 text-sm text-red-300 space-y-2.5">
+            <p>{authError}</p>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <a
+                href={typeof window !== 'undefined' ? window.location.href : '/'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-medium text-teal-300 hover:underline"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open app in a new tab</span>
+              </a>
+            </div>
+          </div>
+        )}
 
         <div className="mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {pillars.map((item) => {
@@ -220,11 +213,11 @@ export const AuthGate: React.FC = () => {
             return (
               <div
                 key={item.title}
-                className="p-5 rounded-xl border border-neutral-200 dark:border-neutral-800/90 bg-white dark:bg-[#14151A]"
+                className="p-5 rounded-xl border border-neutral-800/90 bg-[#14151A] hover:border-neutral-700 transition-colors"
               >
-                <Icon className="w-5 h-5 text-teal-600 dark:text-teal-400 mb-3" />
-                <h2 className="font-display text-sm font-semibold">{item.title}</h2>
-                <p className="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                <Icon className="w-5 h-5 text-teal-400 mb-3" />
+                <h2 className="font-display text-sm font-semibold text-neutral-100">{item.title}</h2>
+                <p className="mt-1.5 text-xs text-neutral-400 leading-relaxed">
                   {item.desc}
                 </p>
               </div>
@@ -233,7 +226,7 @@ export const AuthGate: React.FC = () => {
         </div>
       </main>
 
-      <footer className="max-w-6xl w-full mx-auto text-xs text-neutral-500 dark:text-neutral-500 flex items-center justify-between border-t border-neutral-200 dark:border-neutral-800/80 pt-5">
+      <footer className="max-w-6xl w-full mx-auto text-xs text-neutral-500 flex items-center justify-between border-t border-neutral-800/80 pt-5">
         <span>NEXUS AI Platform</span>
         <span>PostgreSQL + Multi-Provider Architecture</span>
       </footer>

@@ -63,6 +63,64 @@ interface DecisionAuditResult {
   latencyMs: number;
 }
 
+interface ExtremeCodingResult {
+  title: string;
+  language: string;
+  verdict: 'verified' | 'partial' | 'static_only' | 'failed';
+  executionVerified: boolean;
+  steps: Array<{
+    stepNumber: number;
+    name: string;
+    status: 'completed' | 'warning' | 'failed' | 'skipped';
+    summary: string;
+  }>;
+  problemAnalysis: {
+    constraints: string[];
+    edgeCases: string[];
+    hiddenTraps: string[];
+    functionSignature: string;
+  };
+  algorithmDesign: {
+    category: string;
+    candidateApproaches: Array<{ name: string; complexity: string; tradeOff: string }>;
+    chosenApproach: string;
+    timeComplexity: string;
+    spaceComplexity: string;
+    invariantProof: string;
+  };
+  optimizedCode: string;
+  bruteForceCode: string;
+  unitResults: Array<{
+    name: string;
+    callExpression: string;
+    expected: unknown;
+    optimizedActual: unknown;
+    bruteForceActual?: unknown;
+    passed: boolean;
+    error?: string;
+    durationMs: number;
+  }>;
+  differentialReport: {
+    ran: boolean;
+    totalCases: number;
+    matchedCases: number;
+    firstMismatch?: {
+      seedIndex: number;
+      callExpression: string;
+      bruteForceOutput: unknown;
+      optimizedOutput: unknown;
+    };
+    largeStressMs?: number;
+    largeStressOk?: boolean;
+    note: string;
+  };
+  repairAttempts: number;
+  repairHistory: string[];
+  staticDiagnostic: string;
+  explanationMarkdown: string;
+  durationMs: number;
+}
+
 const STARTER_PROBLEMS = [
   {
     label: 'LRU Cache O(1)',
@@ -286,15 +344,17 @@ function extractFirstCodeBlock(markdown: string): string | null {
 export const CodingView: React.FC = () => {
   const { apiFetch, models } = useAuth();
   const [mode, setMode] = useState<
-    'solve' | 'generate' | 'explain' | 'debug' | 'refactor' | 'review' | 'tests'
-  >('solve');
+    'extreme' | 'solve' | 'generate' | 'explain' | 'debug' | 'refactor' | 'review' | 'tests'
+  >('extreme');
   const [language, setLanguage] = useState('typescript');
-  const [model, setModel] = useState('gemini-3.5-flash-lite');
+  const [model, setModel] = useState('gemini-4-hydrogen');
+  const [computeBudget, setComputeBudget] = useState<'fast' | 'balanced' | 'deep'>('balanced');
   const [prompt, setPrompt] = useState('');
   const [code, setCode] = useState('');
 
   const [result, setResult] = useState('');
   const [fastSolution, setFastSolution] = useState<FastSolveResult | null>(null);
+  const [extremeSolution, setExtremeSolution] = useState<ExtremeCodingResult | null>(null);
   const [solveLatencyMs, setSolveLatencyMs] = useState<number | null>(null);
   const [diagnostic, setDiagnostic] = useState('');
 
@@ -341,7 +401,22 @@ export const CodingView: React.FC = () => {
     setDecisionAudit(null);
 
     try {
-      if (mode === 'solve') {
+      if (mode === 'extreme') {
+        setFastSolution(null);
+        const res = await apiFetch('/api/coding/extreme-solve', {
+          method: 'POST',
+          body: JSON.stringify({ problem: prompt, language, model, computeBudget }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Extreme coding solver failed.');
+        const sol = data.result as ExtremeCodingResult;
+        setExtremeSolution(sol);
+        setSolveLatencyMs(sol.durationMs ?? null);
+        setCode(sol.optimizedCode || '');
+        setResult('');
+        setDiagnostic(sol.staticDiagnostic || '');
+      } else if (mode === 'solve') {
+        setExtremeSolution(null);
         const res = await apiFetch('/api/coding/fast-solve', {
           method: 'POST',
           body: JSON.stringify({ problem: prompt, language, model }),
@@ -360,6 +435,7 @@ export const CodingView: React.FC = () => {
         }
       } else {
         setFastSolution(null);
+        setExtremeSolution(null);
         const res = await apiFetch('/api/coding/assist', {
           method: 'POST',
           body: JSON.stringify({ mode, language, prompt, code, model }),
@@ -535,7 +611,7 @@ export const CodingView: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-neutral-100 dark:bg-[#0D0E12]">
               {(
-                ['solve', 'generate', 'explain', 'debug', 'refactor', 'review', 'tests'] as const
+                ['extreme', 'solve', 'generate', 'explain', 'debug', 'refactor', 'review', 'tests'] as const
               ).map((m) => (
                 <button
                   key={m}
@@ -543,6 +619,7 @@ export const CodingView: React.FC = () => {
                   onClick={() => {
                     setMode(m);
                     if (m === 'solve') setModel('gemini-3.5-flash-lite');
+                    if (m === 'extreme') setModel('gemini-4-hydrogen');
                   }}
                   className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md capitalize cursor-pointer whitespace-nowrap shrink-0 ${
                     mode === m
@@ -550,30 +627,45 @@ export const CodingView: React.FC = () => {
                       : 'text-neutral-500'
                   }`}
                 >
-                  {m === 'solve' && <Zap className="w-3 h-3 text-teal-500" />}
-                  <span>{m === 'solve' ? 'Fast Solve' : m}</span>
+                  {(m === 'solve' || m === 'extreme') && <Zap className="w-3 h-3 text-teal-500" />}
+                  <span>
+                    {m === 'extreme' ? 'Extreme Verified' : m === 'solve' ? 'Fast Solve' : m}
+                  </span>
                 </button>
               ))}
             </div>
 
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="px-3 py-1.5 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
-            >
-              <option value="typescript">TypeScript (Sandbox + Tests)</option>
-              <option value="javascript">JavaScript (Sandbox + Tests)</option>
-              <option value="tsx">React TSX (Static Check)</option>
-              <option value="python">Python (AI Only)</option>
-              <option value="sql">SQL (AI Only)</option>
-              <option value="go">Go (AI Only)</option>
-              <option value="rust">Rust (AI Only)</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              {mode === 'extreme' && (
+                <select
+                  value={computeBudget}
+                  onChange={(e) => setComputeBudget(e.target.value as 'fast' | 'balanced' | 'deep')}
+                  className="px-2.5 py-1.5 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
+                >
+                  <option value="fast">Budget: Fast (1 repair)</option>
+                  <option value="balanced">Budget: Balanced (2 repairs)</option>
+                  <option value="deep">Budget: Deep (3 repairs)</option>
+                </select>
+              )}
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="px-3 py-1.5 text-xs rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
+              >
+                <option value="typescript">TypeScript (Worker + Differential Fuzz)</option>
+                <option value="javascript">JavaScript (Worker + Differential Fuzz)</option>
+                <option value="python">Python (Isolated python3 -I)</option>
+                <option value="tsx">React TSX (Static Check)</option>
+                <option value="sql">SQL (Static Synthesis)</option>
+                <option value="go">Go (Static Synthesis)</option>
+                <option value="rust">Rust (Static Synthesis)</option>
+              </select>
+            </div>
           </div>
 
-          {mode === 'solve' && (
+          {(mode === 'solve' || mode === 'extreme') && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="text-neutral-500 mr-1">Job challenges:</span>
+              <span className="text-neutral-500 mr-1">Algorithm challenges:</span>
               {STARTER_PROBLEMS.map((sp) => (
                 <button
                   key={sp.label}
@@ -679,10 +771,12 @@ export const CodingView: React.FC = () => {
                 )}
                 <span>
                   {running
-                    ? 'Solving & Verifying...'
-                    : mode === 'solve'
-                      ? 'Fast Solve & Test'
-                      : `Run ${mode}`}
+                    ? 'Solving & Differential Testing...'
+                    : mode === 'extreme'
+                      ? 'Solve & Differential Verify'
+                      : mode === 'solve'
+                        ? 'Fast Solve & Test'
+                        : `Run ${mode}`}
                 </span>
               </button>
             </div>
@@ -734,6 +828,131 @@ export const CodingView: React.FC = () => {
                 </div>
               )}
             </div>
+          </div>
+        )}
+
+        {/* Extreme 10-Step Differential Verification Breakdown */}
+        {extremeSolution && (
+          <div className="p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 dark:border-neutral-800 pb-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-display text-base font-semibold">{extremeSolution.title}</h2>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[11px] font-mono uppercase ${
+                      extremeSolution.verdict === 'verified'
+                        ? 'bg-emerald-500/15 text-emerald-500'
+                        : extremeSolution.verdict === 'partial'
+                          ? 'bg-amber-500/15 text-amber-500'
+                          : 'bg-neutral-500/15 text-neutral-400'
+                    }`}
+                  >
+                    {extremeSolution.verdict}
+                  </span>
+                </div>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  {extremeSolution.algorithmDesign.chosenApproach}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <span className="px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-[#0D0E12] border border-neutral-200 dark:border-neutral-800">
+                  Time: {extremeSolution.algorithmDesign.timeComplexity}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-[#0D0E12] border border-neutral-200 dark:border-neutral-800">
+                  Space: {extremeSolution.algorithmDesign.spaceComplexity}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-300 tabular-nums">
+                  {(extremeSolution.durationMs / 1000).toFixed(2)}s · Repairs: {extremeSolution.repairAttempts}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0D0E12] border border-neutral-200 dark:border-neutral-800 space-y-1.5">
+                <div className="font-semibold text-teal-600 dark:text-teal-400">
+                  Correctness Invariant Proof
+                </div>
+                <p className="text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                  {extremeSolution.algorithmDesign.invariantProof}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-[#0D0E12] border border-neutral-200 dark:border-neutral-800 space-y-1.5">
+                <div className="font-semibold text-teal-600 dark:text-teal-400">
+                  Differential Fuzz Oracle (Brute Force vs Optimal)
+                </div>
+                <p className="text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                  {extremeSolution.differentialReport.note}
+                </p>
+                {extremeSolution.differentialReport.largeStressMs !== undefined && (
+                  <div className="font-mono text-[11px] text-neutral-500 tabular-nums">
+                    Stress check: {extremeSolution.differentialReport.largeStressOk ? 'PASS' : 'FAIL'} (
+                    {extremeSolution.differentialReport.largeStressMs}ms)
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {extremeSolution.steps.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                {extremeSolution.steps.map((st) => (
+                  <div
+                    key={st.stepNumber}
+                    className="p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#0D0E12]"
+                  >
+                    <div className="font-semibold text-[11px]">
+                      {st.stepNumber}. {st.name}
+                    </div>
+                    <div className="text-[11px] text-neutral-500 mt-1">{st.summary}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {extremeSolution.unitResults.length > 0 && (
+              <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-neutral-50 dark:bg-[#0D0E12] text-neutral-500">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">Boundary Case</th>
+                      <th className="px-3 py-2 font-medium">Status</th>
+                      <th className="px-3 py-2 font-medium">Expected</th>
+                      <th className="px-3 py-2 font-medium">Brute Force</th>
+                      <th className="px-3 py-2 font-medium">Optimized</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800 font-mono">
+                    {extremeSolution.unitResults.map((ur, idx) => (
+                      <tr key={idx}>
+                        <td className="px-3 py-2 font-sans">
+                          <div className="font-medium">{ur.name}</div>
+                          <div className="text-[11px] font-mono text-neutral-500">
+                            {ur.callExpression}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2">
+                          {ur.passed ? (
+                            <span className="text-emerald-500 font-semibold">PASS</span>
+                          ) : (
+                            <span className="text-red-500 font-semibold">FAIL</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-[11px]">{JSON.stringify(ur.expected)}</td>
+                        <td className="px-3 py-2 text-[11px]">
+                          {ur.bruteForceActual !== undefined ? JSON.stringify(ur.bruteForceActual) : '—'}
+                        </td>
+                        <td className="px-3 py-2 text-[11px]">
+                          {ur.error ? <span className="text-red-500">{ur.error}</span> : JSON.stringify(ur.optimizedActual)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {extremeSolution.explanationMarkdown && (
+              <MarkdownRenderer content={extremeSolution.explanationMarkdown} />
+            )}
           </div>
         )}
 

@@ -13,6 +13,7 @@ import {
   Code2,
   Compass,
   Cpu,
+  FileBadge,
   FileSpreadsheet,
   FolderKanban,
   Globe,
@@ -24,6 +25,7 @@ import {
   MessageSquare,
   Mic,
   Moon,
+  Orbit,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -32,15 +34,19 @@ import {
   Plus,
   Search,
   Settings,
-  Sparkles,
   Sun,
   Trash2,
   Trophy,
+  Wand2,
   X,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AuthGate } from './components/AuthGate';
+import { NexusEmblem } from './components/NexusEmblem';
 import { ChatWorkspace } from './components/ChatWorkspace';
+import { UniversalSolverView } from './components/UniversalSolverView';
+import { PdfStudioView } from './components/PdfStudioView';
+import { PromptStudioView } from './components/PromptStudioView';
 import { ImageStudioView } from './components/ImageStudioView';
 import { ResearchView } from './components/ResearchView';
 import { AppBuilderView } from './components/AppBuilderView';
@@ -140,9 +146,7 @@ const SharedConversationView: React.FC<{ token: string }> = ({ token }) => {
     <div className="min-h-screen bg-[#F8F8F7] dark:bg-[#0D0E12] text-neutral-900 dark:text-neutral-100">
       <header className="border-b border-neutral-200 dark:border-neutral-800 bg-white/90 dark:bg-[#14151A]/90 backdrop-blur px-6 h-14 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-teal-600 text-white flex items-center justify-center">
-            <Sparkles className="w-4 h-4" />
-          </div>
+          <NexusEmblem size="sm" />
           <span className="font-display font-semibold text-sm tracking-tight">NEXUS AI</span>
           <span className="text-xs text-neutral-500">Shared Snapshot</span>
         </div>
@@ -208,6 +212,7 @@ interface NavItem {
 
 const PRIMARY_NAV: NavItem[] = [
   { id: 'chat', label: 'Chat', icon: MessageSquare },
+  { id: 'universal', label: 'Universal Solver', icon: Orbit },
   { id: 'orchestrator', label: 'Agent Orchestrator', icon: Bot },
   { id: 'challenges', label: 'Challenge Lab', icon: Trophy },
   { id: 'explore', label: 'Explore', icon: Compass, exploreFocus: 'explore' },
@@ -220,6 +225,8 @@ const WORKSPACE_NAV: NavItem[] = [
   { id: 'builder', label: 'App Builder', icon: Hammer },
   { id: 'voice', label: 'Voice Studio', icon: Mic },
   { id: 'docs-data', label: 'Docs & Data', icon: FileSpreadsheet },
+  { id: 'pdf-studio', label: 'PDF Creator', icon: FileBadge },
+  { id: 'prompt-studio', label: 'Prompt Studio', icon: Wand2 },
   { id: 'coding', label: 'Coding Lab', icon: Code2 },
 ];
 
@@ -427,9 +434,7 @@ const WorkspaceShell: React.FC = () => {
       {/* Brand + New Chat */}
       <div className="h-14 px-3 flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 shrink-0">
         <div className={`flex items-center gap-2.5 min-w-0 ${collapsed ? 'mx-auto' : ''}`}>
-          <div className="w-7 h-7 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0">
-            <Sparkles className="w-4 h-4" />
-          </div>
+          <NexusEmblem size="sm" className="shrink-0" />
           {!collapsed && (
             <span className="font-display font-bold text-sm tracking-tight truncate">
               NEXUS AI
@@ -842,6 +847,7 @@ const WorkspaceShell: React.FC = () => {
                 onConversationsChanged={() => void loadConversations()}
               />
             )}
+            {view === 'universal' && <UniversalSolverView />}
             {view === 'orchestrator' && <OrchestratorView />}
             {view === 'challenges' && <ChallengeView />}
             {view === 'research' && <ResearchView />}
@@ -849,6 +855,8 @@ const WorkspaceShell: React.FC = () => {
             {view === 'builder' && <AppBuilderView />}
             {view === 'voice' && <VoiceStudioView />}
             {view === 'docs-data' && <DocsAndDataView />}
+            {view === 'pdf-studio' && <PdfStudioView />}
+            {view === 'prompt-studio' && <PromptStudioView />}
             {view === 'coding' && <CodingView />}
             {view === 'projects' && (
               <ProjectsView
