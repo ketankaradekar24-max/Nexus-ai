@@ -106,7 +106,9 @@ const MODEL_CHOICES = [
   { id: 'gemini-4-carbon', label: 'Deep · Gemini 4 Carbon (Billing)' },
 ];
 
-export const AppBuilderView: React.FC = () => {
+export const AppBuilderView: React.FC<{ initialPreset?: BuilderPreset }> = ({
+  initialPreset,
+}) => {
   const { apiFetch } = useAuth();
   const [projects, setProjects] = useState<BuilderProjectItem[]>([]);
   const [active, setActive] = useState<BuilderProjectItem | null>(null);
@@ -117,7 +119,11 @@ export const AppBuilderView: React.FC = () => {
   const [qualityAudit, setQualityAudit] = useState<QualityAudit | null>(null);
 
   const [prompt, setPrompt] = useState('');
-  const [preset, setPreset] = useState<BuilderPreset>('auto');
+  const [preset, setPreset] = useState<BuilderPreset>(initialPreset || 'auto');
+
+  useEffect(() => {
+    if (initialPreset) setPreset(initialPreset);
+  }, [initialPreset]);
   const [modelId, setModelId] = useState<string>('gemini-4-hydrogen');
   const [building, setBuilding] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

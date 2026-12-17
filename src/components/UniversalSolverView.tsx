@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { MarkdownRenderer } from './MarkdownRenderer';
-import { NexusEmblem } from './NexusEmblem';
+import { NexusAiVisualizer, NexusEmblem } from './NexusEmblem';
 
 interface UniversalRunRow {
   id: number;
@@ -306,6 +306,16 @@ export const UniversalSolverView: React.FC = () => {
             </button>
           </div>
         </form>
+
+        {running && (
+          <NexusAiVisualizer
+            label="Universal Specialists Orchestrating..."
+            sublabel={
+              liveTrace[liveTrace.length - 1]?.message ||
+              'Classifying domain and dispatching specialist verification...'
+            }
+          />
+        )}
 
         {errorMsg && (
           <div className="p-3.5 rounded-xl border border-red-500/30 bg-red-500/10 text-xs text-red-500">

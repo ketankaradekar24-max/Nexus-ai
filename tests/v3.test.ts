@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { DASHBOARD_FEATURE_CARDS, SHOWCASE_MEDIA_ITEMS } from '../src/data/mediaShowcase.ts';
 import {
   checkUnitEquivalence,
   detectSandboxCapabilities,
@@ -256,5 +259,35 @@ test('All V3 deterministic evaluation cases pass in adminAndEvals', async () => 
   for (const c of v3Cases) {
     const result = await executeDeterministicCase(1, c);
     assert.equal(result.passed, true, `Eval case ${c} failed: ${result.output}`);
+  }
+});
+
+test('Cinematic floating media catalog has 8 real MP4 videos, adaptive LQ streams, JPG posters, and 8 dashboard cards', () => {
+  assert.equal(SHOWCASE_MEDIA_ITEMS.length, 8);
+  assert.equal(DASHBOARD_FEATURE_CARDS.length, 8);
+
+  for (const item of SHOWCASE_MEDIA_ITEMS) {
+    const vidPath = path.resolve(process.cwd(), 'public', item.videoUrl.replace(/^\//, ''));
+    const lqPath = path.resolve(process.cwd(), 'public', item.lowResVideoUrl.replace(/^\//, ''));
+    const posterPath = path.resolve(process.cwd(), 'public', item.posterUrl.replace(/^\//, ''));
+
+    assert.equal(fs.existsSync(vidPath), true, `Missing video ${vidPath}`);
+    assert.equal(fs.existsSync(lqPath), true, `Missing low-res video ${lqPath}`);
+    assert.equal(fs.existsSync(posterPath), true, `Missing poster ${posterPath}`);
+
+    const vidBuf = fs.readFileSync(vidPath);
+    assert.ok(vidBuf.length > 4000, `Video ${item.id} too small`);
+    assert.equal(vidBuf.subarray(4, 8).toString('utf8'), 'ftyp', `Video ${item.id} missing ISO-BMFF ftyp box`);
+
+    const posterBuf = fs.readFileSync(posterPath);
+    assert.equal(posterBuf[0], 0xff);
+    assert.equal(posterBuf[1], 0xd8);
+  }
+
+  for (const card of DASHBOARD_FEATURE_CARDS) {
+    assert.ok(
+      SHOWCASE_MEDIA_ITEMS.some((m) => m.id === card.mediaId),
+      `Dashboard card ${card.id} references unknown mediaId ${card.mediaId}`,
+    );
   }
 });

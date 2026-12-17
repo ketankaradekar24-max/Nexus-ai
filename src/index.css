@@ -108,3 +108,41 @@
 .sub-prose h1 { font-size: 1.25rem; }
 .sub-prose h2 { font-size: 1.125rem; }
 .sub-prose h3 { font-size: 1rem; }
+
+@keyframes nexus-float-drift {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -12px, 0);
+  }
+}
+
+@keyframes nexus-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.96;
+  }
+  50% {
+    transform: scale(1.035);
+    opacity: 1;
+  }
+}
+
+@keyframes nexus-wave {
+  0%, 100% {
+    transform: scaleY(0.45);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexus-float-card {
+    animation: none !important;
+  }
+}
+

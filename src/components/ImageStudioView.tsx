@@ -145,9 +145,17 @@ function mutateSvgDocument(
   return sanitizeSvgMarkup(serialized);
 }
 
-export const ImageStudioView: React.FC = () => {
+export const ImageStudioView: React.FC<{
+  initialTab?: 'generate' | 'svg-layers' | 'media-worlds' | 'vision';
+}> = ({ initialTab }) => {
   const { apiFetch } = useAuth();
-  const [tab, setTab] = useState<'generate' | 'svg-layers' | 'media-worlds' | 'vision'>('generate');
+  const [tab, setTab] = useState<'generate' | 'svg-layers' | 'media-worlds' | 'vision'>(
+    initialTab || 'generate',
+  );
+
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
 
   // Raster Generate & Edit state
   const [prompt, setPrompt] = useState('');

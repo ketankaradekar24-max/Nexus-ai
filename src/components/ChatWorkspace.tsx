@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpRight,
   Brain,
   Check,
   ChevronDown,
@@ -30,20 +31,28 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { DASHBOARD_FEATURE_CARDS, SHOWCASE_MEDIA_ITEMS } from '../data/mediaShowcase';
 import type {
   AgentStepEvent,
   ChatMessage,
   ChatSource,
   ConversationItem,
   UploadedFileItem,
+  WorkspaceView,
 } from '../types';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { NexusAiVisualizer, NexusEmblem } from './NexusEmblem';
+import { SmartVideoCard } from './SmartVideoCard';
 
 interface ChatWorkspaceProps {
   conversationId: number | null;
   projectId: number | null;
   onSelectConversation: (id: number | null) => void;
   onConversationsChanged: () => void;
+  onNavigateFeature?: (
+    view: WorkspaceView,
+    subMode?: 'landing' | 'saas' | 'generate' | 'media-worlds' | 'focus-chat',
+  ) => void;
 }
 
 function buildActiveLineage(allMessages: ChatMessage[], leafId: number | null): ChatMessage[] {
@@ -75,6 +84,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   projectId,
   onSelectConversation,
   onConversationsChanged,
+  onNavigateFeature,
 }) => {
   const { apiFetch, getFreshToken, models, profile } = useAuth();
 
@@ -128,6 +138,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const fileUploadInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -873,24 +884,87 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           )}
 
           {!loadingConv && activeMessages.length === 0 && !streaming && (
-            <div className="py-12">
-              <h2 className="font-display text-2xl font-semibold tracking-tight">
-                How can NEXUS AI help today?
-              </h2>
-              <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
-                Select a model above, attach documents or images, toggle Agent Tools, or enable Web grounding for live citations.
-              </p>
-              <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {starterPrompts.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setInput(p)}
-                    className="p-4 text-left text-xs leading-relaxed rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] hover:border-teal-500/60 transition-colors cursor-pointer"
-                  >
-                    {p}
-                  </button>
-                ))}
+            <div className="py-6 space-y-8">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                <NexusEmblem size="md" active />
+                <div>
+                  <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight">
+                    Imagine. Create. Solve. Anything.
+                  </h2>
+                  <p className="mt-1 text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
+                    Launch any NEXUS AI studio below, or start a multi-model conversation right away.
+                  </p>
+                </div>
+              </div>
+
+              {/* Interactive Creative Media Feature Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {DASHBOARD_FEATURE_CARDS.map((card, idx) => {
+                  const media =
+                    SHOWCASE_MEDIA_ITEMS.find((m) => m.id === card.mediaId) ||
+                    SHOWCASE_MEDIA_ITEMS[0];
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      onClick={() => {
+                        if (card.subMode === 'focus-chat') {
+                          composerRef.current?.focus();
+                          return;
+                        }
+                        if (onNavigateFeature) {
+                          onNavigateFeature(card.targetView, card.subMode);
+                        }
+                      }}
+                      className="group text-left rounded-2xl border border-neutral-200 dark:border-neutral-800/90 bg-white dark:bg-[#12141B] overflow-hidden hover:border-teal-500/70 hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col shadow-sm hover:shadow-xl"
+                    >
+                      <div className="relative h-28 w-full overflow-hidden">
+                        <SmartVideoCard
+                          item={media}
+                          instanceId={`dash-${card.id}`}
+                          priority={idx < 2}
+                          className="w-full h-full group-hover:scale-105 transition-transform duration-500"
+                        >
+                          <div className="relative z-10 h-full flex items-end justify-between p-2.5">
+                            <span className="text-[10px] font-medium text-teal-300">
+                              {card.subtitle}
+                            </span>
+                            <ArrowUpRight className="w-3.5 h-3.5 text-white/80 group-hover:text-teal-300 transition-colors" />
+                          </div>
+                        </SmartVideoCard>
+                      </div>
+                      <div className="p-3 flex-1 flex flex-col justify-between">
+                        <div className="font-display text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+                          {card.title}
+                        </div>
+                        <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug line-clamp-2">
+                          {card.description}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 mb-2.5">
+                  Starter Prompts
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {starterPrompts.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => {
+                        setInput(p);
+                        composerRef.current?.focus();
+                      }}
+                      className="p-3.5 text-left text-xs leading-relaxed rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#14151A] hover:border-teal-500/60 transition-colors cursor-pointer"
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -1173,12 +1247,19 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           })}
 
           {streaming && (
-            <div className="w-full">
-              <div className="text-xs text-neutral-500 mb-2">
-                {activeModelSpec?.displayName || selectedModel} · Streaming
-              </div>
+            <div className="w-full space-y-3">
+              <NexusAiVisualizer
+                label={`${activeModelSpec?.displayName || selectedModel} · Generating`}
+                sublabel={
+                  streamSteps.length > 0
+                    ? streamSteps[streamSteps.length - 1]?.detail
+                    : streamText
+                      ? 'Streaming live response...'
+                      : 'Analyzing prompt and context...'
+                }
+              />
               {streamSteps.length > 0 && (
-                <div className="mb-3 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#14151A] space-y-1.5 text-xs font-mono">
+                <div className="p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#14151A] space-y-1.5 text-xs font-mono">
                   {streamSteps.map((st, idx) => (
                     <div key={`${st.step}-${st.tool}-${idx}`} className="flex items-start gap-2">
                       <Wrench className="w-3.5 h-3.5 text-teal-500 shrink-0 mt-0.5" />
@@ -1191,17 +1272,11 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 </div>
               )}
               {streamThinking && (
-                <div className="mb-3 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#14151A] text-xs text-neutral-500 font-mono whitespace-pre-wrap">
+                <div className="p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#14151A] text-xs text-neutral-500 font-mono whitespace-pre-wrap">
                   {streamThinking}
                 </div>
               )}
-              {streamText ? (
-                <MarkdownRenderer content={streamText} />
-              ) : (
-                <div className="text-sm text-neutral-500">
-                  {streamSteps.length > 0 ? 'Synthesizing tool results...' : 'Generating response...'}
-                </div>
-              )}
+              {streamText && <MarkdownRenderer content={streamText} />}
               {streamSources.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-3 text-xs text-teal-600 dark:text-teal-400">
                   {streamSources.map((s, idx) => (
@@ -1435,6 +1510,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             }`}
           >
             <textarea
+              ref={composerRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {

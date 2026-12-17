@@ -255,9 +255,28 @@ const WorkspaceShell: React.FC = () => {
   } = useAuth();
 
   const [view, setView] = useState<WorkspaceView>('chat');
+  const [builderPreset, setBuilderPreset] = useState<'auto' | 'saas' | 'landing'>('auto');
+  const [imageStudioTab, setImageStudioTab] = useState<'generate' | 'media-worlds'>('generate');
   const [exploreFocus, setExploreFocus] = useState<'explore' | 'models'>('explore');
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  const handleNavigateFeature = useCallback(
+    (
+      nextView: WorkspaceView,
+      subMode?: 'landing' | 'saas' | 'generate' | 'media-worlds' | 'focus-chat',
+    ) => {
+      if (subMode === 'landing' || subMode === 'saas') {
+        setBuilderPreset(subMode);
+      }
+      if (subMode === 'generate' || subMode === 'media-worlds') {
+        setImageStudioTab(subMode);
+      }
+      setView(nextView);
+      setMobileDrawerOpen(false);
+    },
+    [],
+  );
 
   const [workspacesOpen, setWorkspacesOpen] = useState(true);
   const [personalOpen, setPersonalOpen] = useState(true);
@@ -434,7 +453,7 @@ const WorkspaceShell: React.FC = () => {
       {/* Brand + New Chat */}
       <div className="h-14 px-3 flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 shrink-0">
         <div className={`flex items-center gap-2.5 min-w-0 ${collapsed ? 'mx-auto' : ''}`}>
-          <NexusEmblem size="sm" className="shrink-0" />
+          <NexusEmblem size="sm" active className="shrink-0" />
           {!collapsed && (
             <span className="font-display font-bold text-sm tracking-tight truncate">
               NEXUS AI
@@ -845,14 +864,15 @@ const WorkspaceShell: React.FC = () => {
                 projectId={activeProjectId}
                 onSelectConversation={(id) => setActiveConversationId(id)}
                 onConversationsChanged={() => void loadConversations()}
+                onNavigateFeature={handleNavigateFeature}
               />
             )}
             {view === 'universal' && <UniversalSolverView />}
             {view === 'orchestrator' && <OrchestratorView />}
             {view === 'challenges' && <ChallengeView />}
             {view === 'research' && <ResearchView />}
-            {view === 'images' && <ImageStudioView />}
-            {view === 'builder' && <AppBuilderView />}
+            {view === 'images' && <ImageStudioView initialTab={imageStudioTab} />}
+            {view === 'builder' && <AppBuilderView initialPreset={builderPreset} />}
             {view === 'voice' && <VoiceStudioView />}
             {view === 'docs-data' && <DocsAndDataView />}
             {view === 'pdf-studio' && <PdfStudioView />}

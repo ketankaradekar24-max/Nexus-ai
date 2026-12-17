@@ -1,10 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   GoogleAuthProvider,
   onIdTokenChanged,
   signInWithCredential,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase';
@@ -18,8 +21,11 @@ interface AuthContextValue {
   loading: boolean;
   signingIn: boolean;
   authError: string | null;
-  signInWithGoogle: () => Promise<void>;
+  clearAuthError: () => void;
+  signInWithGoogle: (forceSelectAccount?: boolean) => Promise<void>;
   signInWithGoogleIdToken: (idToken: string) => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<boolean>;
+  createAccountWithEmail: (name: string, email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
   getFreshToken: () => Promise<string | null>;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
@@ -31,6 +37,41 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function mapFirebaseAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Google sign-in popup was closed before completing login. Please try again or open the app in a new tab.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Your browser blocked the sign-in popup. Allow popups or open the app in a new tab and try again.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return 'Previous sign-in popup was superseded. Click once and wait for the popup.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return `Domain "${window.location.hostname}" is not authorized for Firebase sign-in.`;
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Email/password sign-in is not enabled on this Firebase project yet. Use Continue with Google below.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'An account with this email already exists. Switch to Login instead.';
+  }
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return 'Invalid email or password.';
+  }
+  if (code === 'auth/weak-password') {
+    return 'Password must be at least 6 characters.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network request to Firebase Authentication failed. Check your connection or open in a new tab.';
+  }
+  return err instanceof Error ? err.message : 'Authentication failed.';
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -40,6 +81,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const tokenRef = useRef<string | null>(null);
+
+  const clearAuthError = useCallback(() => setAuthError(null), []);
 
   const getFreshToken = useCallback(async () => {
     const user = auth.currentUser;
@@ -125,42 +168,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsub();
   }, [refreshCapabilities, refreshModels, refreshProfile]);
 
-  const signInWithGoogle = useCallback(async () => {
-    if (signingIn) return;
-    setAuthError(null);
-    setSigningIn(true);
-    try {
-      await signInWithPopup(auth, googleAuthProvider);
-    } catch (err) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code || '')
-          : '';
-      if (code === 'auth/popup-closed-by-user') {
-        setAuthError(
-          'Google sign-in popup was closed before completing login. Please try again and complete sign-in in the popup, or open this app in a new browser tab if popups are restricted.',
-        );
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError(
-          'Your browser blocked the Google sign-in popup. Allow popups for this site or open the app in a new tab and try again.',
-        );
-      } else if (code === 'auth/cancelled-popup-request') {
-        setAuthError('Previous sign-in popup was superseded. Please click Sign in once and wait for the popup.');
-      } else if (code === 'auth/unauthorized-domain') {
-        setAuthError(
-          `Domain "${window.location.hostname}" is not authorized for Firebase sign-in. Add it in Firebase Console -> Authentication -> Settings -> Authorized domains.`,
-        );
-      } else if (code === 'auth/network-request-failed') {
-        setAuthError(
-          'Network request to Firebase Authentication failed. Check your connection, disable any ad-blocker/tracking shield blocking googleapis.com or firebaseapp.com, or open the app in a new tab and try again.',
-        );
-      } else {
-        setAuthError(err instanceof Error ? err.message : 'Sign-in was cancelled or failed.');
+  const signInWithGoogle = useCallback(
+    async (forceSelectAccount = false) => {
+      if (signingIn) return;
+      setAuthError(null);
+      setSigningIn(true);
+      try {
+        const provider = forceSelectAccount ? new GoogleAuthProvider() : googleAuthProvider;
+        if (forceSelectAccount) {
+          provider.setCustomParameters({ prompt: 'select_account' });
+        }
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        setAuthError(mapFirebaseAuthError(err));
+      } finally {
+        setSigningIn(false);
       }
-    } finally {
-      setSigningIn(false);
-    }
-  }, [signingIn]);
+    },
+    [signingIn],
+  );
 
   const signInWithGoogleIdToken = useCallback(async (idToken: string) => {
     setAuthError(null);
@@ -169,11 +195,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const credential = GoogleAuthProvider.credential(idToken);
       await signInWithCredential(auth, credential);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google credential sign-in failed.');
+      setAuthError(mapFirebaseAuthError(err));
     } finally {
       setSigningIn(false);
     }
   }, []);
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      if (signingIn) return false;
+      setAuthError(null);
+      setSigningIn(true);
+      try {
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+        return true;
+      } catch (err) {
+        setAuthError(mapFirebaseAuthError(err));
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [signingIn],
+  );
+
+  const createAccountWithEmail = useCallback(
+    async (name: string, email: string, password: string): Promise<boolean> => {
+      if (signingIn) return false;
+      setAuthError(null);
+      setSigningIn(true);
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        if (name.trim()) {
+          await updateProfile(cred.user, { displayName: name.trim() });
+        }
+        return true;
+      } catch (err) {
+        setAuthError(mapFirebaseAuthError(err));
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [signingIn],
+  );
 
   const signOut = useCallback(async () => {
     await firebaseSignOut(auth);
@@ -199,8 +264,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         signingIn,
         authError,
+        clearAuthError,
         signInWithGoogle,
         signInWithGoogleIdToken,
+        signInWithEmail,
+        createAccountWithEmail,
         signOut,
         getFreshToken,
         apiFetch,
